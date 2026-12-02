@@ -1,0 +1,1083 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TARC Time"><link rel="apple-touch-icon" href="icon.png"><style>:root{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}body{margin:0;font:14px system-ui}[hidden]{display:none!important}img{max-width:100%}</style>
+<title>TARC Time</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#F5C400">
+<style>
+/* Layout: one phone-width column; sticky clock header, three views (Time / Results / Setup). System fonts only so it renders identically with no signal. */
+:root{
+  --ground:#F1F3EE; --surface:#FFFFFF; --ink:#111612; --muted:#59635B; --line:#D3D9D0;
+  --blaze:#F5C400; --blaze-ink:#151200; --pending:#C2410C; --pending-bg:#FFF1E8;
+  --danger:#B42318; --ok:#2F6B3A; --chip:#E6EAE2;
+  --f-ui: system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-num: ui-monospace,"SF Mono","Roboto Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --ground:#0D120E; --surface:#161D18; --ink:#EDF1EA; --muted:#9AA69C; --line:#2A352D;
+  --blaze:#F5C400; --blaze-ink:#151200; --pending:#FB923C; --pending-bg:#2B1A0E;
+  --danger:#F97066; --ok:#7CC48A; --chip:#232C25; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --ground:#0D120E; --surface:#161D18; --ink:#EDF1EA; --muted:#9AA69C; --line:#2A352D;
+  --blaze:#F5C400; --blaze-ink:#151200; --pending:#FB923C; --pending-bg:#2B1A0E;
+  --danger:#F97066; --ok:#7CC48A; --chip:#232C25; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:var(--ground)}
+body{color:var(--ink);font-family:var(--f-ui);font-size:16px;-webkit-tap-highlight-color:transparent}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.wrap{max-width:620px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+body::before{content:"";position:fixed;top:0;left:0;right:0;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.hd{max-width:620px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px 8px;display:grid;gap:8px}
+.hrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.02em;font-size:15px;min-width:0}
+.blaze{width:14px;height:14px;background:var(--blaze);clip-path:polygon(50% 0,100% 100%,0 100%);flex:none}
+.clock{font-size:34px;font-weight:700;letter-spacing:-.01em}
+.waves{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.waves b{color:var(--ink);font-weight:600}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--chip);padding:4px;border-radius:10px}
+nav button{border:0;background:transparent;color:var(--muted);font:600 15px var(--f-ui);padding:9px 4px;border-radius:7px;cursor:pointer}
+nav button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.status{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.status.bad{color:var(--danger);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.status.bad .dot{background:var(--danger)}
+section{display:grid;gap:14px;padding-top:14px}
+.banner{background:var(--pending-bg);border:1px solid var(--pending);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+button{font-family:var(--f-ui)}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:15px;padding:10px 14px;border-radius:9px;cursor:pointer;min-height:44px}
+.btn.small{min-height:36px;padding:6px 10px;font-size:14px}
+.btn.primary{background:var(--blaze);color:var(--blaze-ink);border-color:var(--blaze)}
+.btn.danger{color:var(--danger);border-color:var(--danger)}
+.btn:focus-visible,nav button:focus-visible,.key:focus-visible,.rec:focus-visible,.row:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.rec{width:100%;min-height:128px;border:0;border-radius:16px;background:var(--blaze);color:var(--blaze-ink);display:grid;place-items:center;gap:4px;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.25);touch-action:manipulation;user-select:none}
+.rec:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.rec .t{font-size:28px;font-weight:800;letter-spacing:.06em}
+.rec .s{font-size:14px;font-weight:600;opacity:.8}
+.rec.flash{animation:fl .25s}
+@keyframes fl{from{filter:brightness(1.35)}to{filter:none}}
+@media (prefers-reduced-motion:reduce){.rec.flash{animation:none}}
+.entry{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:stretch}
+.bibbox{background:var(--surface);border:2px solid var(--line);border-radius:12px;padding:8px 14px;display:grid;gap:2px;min-width:0}
+.bibbox .lbl{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.bibbox .val{font-size:34px;font-weight:700;min-height:42px}
+.bibbox .who{font-size:14px;color:var(--muted);min-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bibbox.target{border-color:var(--pending)}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.key{min-height:62px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;font:700 26px var(--f-num);cursor:pointer;touch-action:manipulation;user-select:none}
+.key:active{background:var(--chip)}
+.key.fn{font:600 16px var(--f-ui)}
+.key.go{background:var(--ink);color:var(--surface);border-color:var(--ink);font:700 17px var(--f-ui)}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:6px 0 0;font-weight:700}
+.list{display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.row{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:10px 12px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit;width:100%}
+.row:first-child{border-top:0}
+.row.pend{background:var(--pending-bg)}
+.row.sel{box-shadow:inset 4px 0 0 var(--pending)}
+.row .c{font-size:15px}
+.row .b{font-size:22px;font-weight:700;min-width:3.2ch}
+.row .m{min-width:0;display:grid;gap:1px}
+.row .n{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .d{font-size:13px;color:var(--muted)}
+.row .e{font-size:17px;font-weight:700;text-align:right}
+.pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:99px;background:var(--chip);color:var(--ink);vertical-align:1px}
+.pill.warn{background:var(--pending);color:var(--surface)}
+.empty{padding:18px 14px;color:var(--muted);font-size:14px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:7px 12px;font:600 14px var(--f-ui);cursor:pointer;min-height:36px}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:9px 10px;text-align:left;border-top:1px solid var(--line);white-space:nowrap}
+th{border-top:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+td.r,th.r{text-align:right}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--chip)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:12px}
+.card p{margin:0;font-size:14px;color:var(--muted);line-height:1.45;max-width:62ch}
+label.f{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--muted)}
+input[type=text],input[type=time],input[type=number],select,textarea{font:16px var(--f-ui);color:var(--ink);background:var(--ground);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
+textarea{font-family:var(--f-num);font-size:13px;min-height:110px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wave{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px}
+.wave .top{display:grid;grid-template-columns:1fr 9.5rem;gap:10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips label{display:flex;align-items:center;gap:6px;background:var(--chip);border-radius:99px;padding:6px 11px;font-size:14px;font-weight:600;cursor:pointer}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.note{font-size:13px;color:var(--muted)}
+.overlay{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;background:rgba(0,0,0,.45);z-index:20;display:grid;align-items:end;justify-items:center;padding:0}
+.sheet{background:var(--surface);width:100%;max-width:620px;border-radius:16px 16px 0 0;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:12px;max-height:92vh;overflow:auto}
+.sheet h3{margin:0;font-size:20px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--ink);color:var(--surface);border-radius:10px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;font-size:15px;max-width:calc(100% - 32px);box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.toast button{background:transparent;border:1px solid var(--surface);color:var(--surface);border-radius:7px;padding:6px 10px;font-weight:700;cursor:pointer}
+@media (max-width:420px){.clock{font-size:28px}.key{min-height:56px}.wave .top{grid-template-columns:1fr}}
+
+.pill.ok{background:var(--ok);color:var(--surface)}
+.pill.soft{background:var(--chip);color:var(--muted)}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:14px;display:grid;gap:8px;justify-items:start;background:var(--ground)}
+.drop.over{border-color:var(--blaze)}
+.drop input[type=file]{font:14px var(--f-ui);max-width:100%}
+.sum{display:flex;gap:6px;flex-wrap:wrap}
+.cfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:10px}
+.dcard{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px}
+.dcard .top{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+.mini{max-height:420px;overflow:auto}
+.mini td input{width:5.5rem;padding:6px 8px}
+.chk{display:grid;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.chk button{display:grid;grid-template-columns:2.2rem 1fr auto auto;gap:10px;align-items:center;padding:9px 12px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.chk button:first-child{border-top:0}
+.chk .x{color:var(--muted);font-size:13px}
+.stbtns{display:flex;gap:6px;flex-wrap:wrap}
+.stbtns button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+tr.out td{color:var(--muted)}
+body.timer nav{display:none}
+.tfoot{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;padding-top:6px}
+.howto{margin:0;padding-left:1.3em;display:grid;gap:10px;font-size:16px;line-height:1.4}
+.chk1{display:flex;gap:10px;align-items:center;font-size:15px;font-weight:600;min-height:44px;cursor:pointer}
+.chk1 input{width:22px;height:22px}
+.linkbox{font-family:var(--f-num);font-size:14px;background:var(--ground);border:1px solid var(--line);border-radius:8px;padding:9px 10px;overflow-wrap:anywhere;user-select:all}
+[hidden]{display:none!important}
+</style>
+</head><body>
+
+<header>
+  <div class="hd">
+    <div class="hrow">
+      <div class="brand"><span class="blaze" aria-hidden="true"></span><span>TARC Time</span><span id="evName" style="font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">TARC Wapack &amp; Back</span></div>
+      <div id="status" class="status"><span class="dot"></span><span id="statusTxt">Saved on this phone</span></div>
+    </div>
+    <div class="hrow">
+      <div id="clock" class="clock num">--:--:--</div>
+      <div id="waveClocks" class="waves num"></div>
+    </div>
+    <nav role="tablist">
+      <button role="tab" id="tab-time" aria-selected="true">Time</button>
+      <button role="tab" id="tab-results" aria-selected="false">Results</button>
+      <button role="tab" id="tab-setup" aria-selected="false">Setup</button>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <section id="v-time">
+    <div id="pkgBanner" class="banner" hidden><span id="pkgTxt"></span><span class="acts" id="pkgActs"></span></div>
+    <div id="demoBanner" class="banner" hidden>
+      <span id="demoTxt">Showing demo runners and times so you can try it.</span>
+      <span class="acts">
+        <button class="btn small" id="demoSwap">Try the Frozen Yeti demo</button>
+        <button class="btn small" id="clearDemo">Clear demo &amp; start fresh</button>
+      </span>
+    </div>
+    <button class="rec" id="rec" aria-label="Record time">
+      <span class="t">RECORD TIME</span>
+      <span class="s" id="recSub">Tap as a runner crosses · bib can come after</span>
+    </button>
+    <div class="entry">
+      <div class="bibbox" id="bibbox">
+        <span class="lbl" id="bibLbl">Bib</span>
+        <span class="val num" id="bibVal"></span>
+        <span class="who" id="bibWho"></span>
+      </div>
+    </div>
+    <div class="keys" id="keys">
+      <button class="key" data-k="1">1</button><button class="key" data-k="2">2</button><button class="key" data-k="3">3</button>
+      <button class="key" data-k="4">4</button><button class="key" data-k="5">5</button><button class="key" data-k="6">6</button>
+      <button class="key" data-k="7">7</button><button class="key" data-k="8">8</button><button class="key" data-k="9">9</button>
+      <button class="key fn" data-k="del" aria-label="Delete digit">⌫</button><button class="key" data-k="0">0</button><button class="key go" data-k="ok" id="okKey">Save bib</button>
+    </div>
+    <h2>Latest crossings</h2>
+    <div class="list" id="recent"></div>
+    <div class="tfoot" id="tfoot" hidden>
+      <button class="btn" id="helpBtn">How to time</button>
+      <button class="btn" id="dirBtn">Race director</button>
+    </div>
+  </section>
+
+  <section id="v-results" hidden>
+    <div class="seg" id="distSeg"></div>
+    <p class="note" id="resNote" hidden></p>
+    <div class="tblwrap"><table id="resTable"></table></div>
+    <div class="card">
+      <h2 style="margin:0">RunReg results file</h2>
+      <p>One file with every distance. Each distance starts with a heading row, then Place, First Name, Last Name and Time for each finisher (plus Miles for lap races). Fix everything under "Needs attention" first.</p>
+      <div class="acts" id="usuBtns"></div>
+      <p class="note" id="usuWarn"></p>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Export</h2>
+      <p>Copy results to paste into a spreadsheet or email. The backup holds every raw entry from this phone and can be merged on another phone.</p>
+      <div class="acts">
+        <button class="btn primary" id="copyResults">Copy results (CSV)</button>
+        <button class="btn" id="copyBackup">Copy backup</button>
+        <button class="btn" id="dlResults" hidden>Download results</button>
+        <button class="btn" id="dlBackup" hidden>Download backup</button>
+      </div>
+      <textarea id="exportBox" readonly hidden aria-label="Exported text"></textarea>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Merge another phone</h2>
+      <p>Paste the backup copied from the second timer's phone. Entries already here are skipped. If both phones logged the same crossing, it shows under "Needs attention" so you can delete one.</p>
+      <textarea id="mergeBox" placeholder="Paste a backup here"></textarea>
+      <div class="acts"><button class="btn" id="mergeBtn">Merge entries</button></div>
+    </div>
+  </section>
+
+  <section id="v-setup" hidden>
+    <div class="card" id="lockCard" hidden>
+      <h2 style="margin:0">Timer mode is paused</h2>
+      <p>This phone is set for timers. Lock it again before you hand it back so only the timing screen shows.</p>
+      <div class="acts"><button class="btn primary" id="lockBtn">Lock for timers</button></div>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Race link for timers</h2>
+      <p>Set up the race below first: template, runners, start times. Then save it as a race file and put that file in the <b>races</b> folder of your TARC Time site. Whoever opens the link gets the race ready to time, showing only the timing screen.</p>
+      <div class="grid2">
+        <label class="f">Link name<input type="text" id="pkgName" autocapitalize="off" placeholder="winter"></label>
+        <label class="f">Director code<input type="text" inputmode="numeric" id="setPin" placeholder="4 digits"></label>
+      </div>
+      <p class="note">The director code opens Results and Setup on a timer's phone. Anyone with the link can read the race file, so names, ages and towns in it are not private.</p>
+      <div class="linkbox" id="pkgLink"></div>
+      <div class="acts"><button class="btn primary" id="pkgDl" hidden>Download race file</button><button class="btn" id="pkgCopy">Copy race file</button></div>
+      <label class="chk1"><input type="checkbox" id="setTimer"> Timer mode on this phone</label>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Race template</h2>
+      <p>Sets the distances, start times and scoring for a TARC race. Runners and recorded times stay.</p>
+      <div class="acts" id="presetBtns"></div>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Runners</h2>
+      <p>Load the participant list before race day. Download it from RunReg as Excel or CSV and choose the file here. The app reads bib, first and last name (or name), distance or category, gender, age, city and state. Names without a bib can get one at check-in.</p>
+      <div class="drop" id="drop">
+        <label class="f" for="rosterFile">Choose a CSV or Excel file</label>
+        <input type="file" id="rosterFile" accept=".csv,.txt,.tsv,.xlsx,.xls,text/csv">
+        <span class="note">Or paste rows copied from a spreadsheet:</span>
+        <textarea id="rosterBox" placeholder="Bib,First Name,Last Name,Distance,Gender,Age,City,State&#10;101,Jane,Smith,50 Miler,F,34,Groton,MA&#10;,Sam,Lee,21.5 Mile,M,41,Keene,NH"></textarea>
+        <div class="acts"><button class="btn primary" id="rosterImport">Load pasted runners</button></div>
+      </div>
+      <div class="sum" id="rosterSum"></div>
+      <p class="note" id="rosterWarn" hidden></p>
+      <input type="text" id="rosterSearch" placeholder="Search name or bib" aria-label="Search runners">
+      <div class="tblwrap mini"><table id="rosterTable"></table></div>
+      <details>
+        <summary class="note" style="cursor:pointer">Add a runner (late entry)</summary>
+        <div class="cfg" style="margin-top:10px">
+          <label class="f">Bib<input type="number" inputmode="numeric" id="addBib"></label>
+          <label class="f">First name<input type="text" id="addFirst"></label>
+          <label class="f">Last name<input type="text" id="addLast"></label>
+          <label class="f">Distance<select id="addDist"></select></label>
+        </div>
+        <div class="acts" style="margin-top:10px"><button class="btn" id="addRunner">Add runner</button></div>
+      </details>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Event</h2>
+      <div class="grid2">
+        <label class="f">Event name<input type="text" id="setEvent"></label>
+        <label class="f">This phone's label<input type="text" id="setDevice" maxlength="12"></label>
+      </div>
+      <label class="f">Distances (comma separated)<input type="text" id="setDists"></label>
+      <div id="distCfg" style="display:grid;gap:10px"></div>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Starts</h2>
+      <p>Each result is measured from its distance's start. If a start goes off late, tap "Started now" or fix the time later and every result updates. Set the date for races that run past midnight.</p>
+      <div id="wavesBox" style="display:grid;gap:10px"></div>
+      <div class="acts"><button class="btn small" id="addWave">Add a start</button></div>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Before race day</h2>
+      <p>Charge every phone the night before and bring a battery pack. Set each phone's clock to automatic so the timers agree. Open the app once with signal, add it to the home screen, then turn on airplane mode and confirm it still opens. Keep a paper sheet of bib and clock time as a backup.</p>
+      <div class="acts"><button class="btn" id="wakeBtn">Keep screen on</button></div>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Erase</h2>
+      <p>Clears runners, times and settings so the phone is ready for another race. A copy is kept under "Earlier races" below.</p>
+      <div class="acts"><button class="btn danger" id="resetBtn">Erase everything</button></div>
+    </div>
+    <div class="card">
+      <h2 style="margin:0">Earlier races on this phone</h2>
+      <p>The last five races are kept when you switch races or erase. Restore one to see its results again.</p>
+      <div id="archList" style="display:grid;gap:8px"></div>
+    </div>
+  </section>
+</div>
+
+<div id="overlay" class="overlay" hidden></div>
+<div id="toast" class="toast" hidden><span id="toastTxt"></span><button id="toastUndo">Undo</button></div>
+
+<script>
+(function(){
+'use strict';
+const KEY='wapack-timer-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const DUP_MIN=20; /* two check-ins by one bib closer than this are treated as a double entry */
+
+/* ---------- templates ---------- */
+const FIN=()=>({mode:'finish'});
+const LOOPED=(n)=>({mode:'finish',loops:n,lastLoopBy:'14:00',closeAt:'16:15'});
+const PRESETS={
+  wapack:{label:'Wapack & Back',event:'TARC Wapack & Back',dists:['50M','43M','21.5M'],
+    cfg:{'50M':FIN(),'43M':FIN(),'21.5M':FIN()},
+    waves:[{name:'Ultra',date:'2027-05-08',time:'05:00:00',dists:['50M','43M']},{name:'21.5 mile',date:'2027-05-08',time:'09:00:00',dists:['21.5M']}]},
+  yeti:{label:'Frozen Yeti',event:'TARCtic Frozen Yeti',dists:['30H','15M'],
+    cfg:{'30H':{mode:'laps',lap:5,early:15,earlyUntil:'15:00',earlyMi:30,minMi:30,hours:30,lastStartH:29,pace:36},'15M':FIN()},
+    waves:[{name:'30 hour',date:'2027-01-30',time:'08:00:00',dists:['30H']},{name:'15 mile',date:'2027-01-30',time:'20:00:00',dists:['15M']}]},
+  winter:{label:'Winter Classic',event:'TARC Winter Classic',dists:['40M','32M','8M'],
+    cfg:{'40M':LOOPED(5),'32M':LOOPED(4),'8M':{mode:'finish',loops:1,closeAt:'16:15'}},
+    waves:[{name:'32 & 40 mile',date:'2026-12-05',time:'07:00:00',dists:['40M','32M']},{name:'8 mile',date:'2026-12-05',time:'09:30:00',dists:['8M']}]}
+};
+function applyPreset(d,k){const p=PRESETS[k];d.preset=k;d.event=p.event;d.dists=p.dists.slice();d.cfg=JSON.parse(JSON.stringify(p.cfg));
+  d.waves=p.waves.map((w,i)=>Object.assign({id:'w'+(i+1)},JSON.parse(JSON.stringify(w))));}
+function DEF(){const d={v:2,event:'',device:'A',preset:'',dists:[],cfg:{},waves:[],roster:{},finishes:[],demo:false};applyPreset(d,'wapack');return d;}
+
+function ymd(t){const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function seedDemo(d,kind){
+  d.demo=kind;d.roster={};d.finishes=[];
+  const add=(t,bib,dist)=>d.finishes.push({id:uid(),t,bib:bib==null?null:String(bib),dist:dist||null,mi:null,dev:'A',del:false});
+  const R=(bib,first,last,dist)=>d.roster[bib]={first,last,name:first+' '+last,dist,sex:'',age:'',city:'',state:''};
+  if(kind==='yeti'){
+    applyPreset(d,'yeti');
+    const start=Date.now()-20.5*3600e3;const w=d.waves[0];w.date=ymd(start);w.time=hms(start);
+    d.cfg['30H'].earlyUntil=hms(start+7*3600e3).slice(0,5);
+    d.waves[1].date=ymd(Date.now()-3*3600e3);d.waves[1].time=hms(Date.now()-3*3600e3);
+    [[1,'Ava','Demo'],[2,'Ben','Demo'],[3,'Cal','Demo'],[4,'Dee','Demo'],[5,'Eli','Demo']].forEach(a=>R(a[0],a[1],a[2],'30H'));
+    R(6,'Finn','Demo','30H');
+    [[21,'Gus','Demo'],[22,'Hal','Demo']].forEach(a=>R(a[0],a[1],a[2],'15M'));
+    const h=x=>start+x*3600e3;
+    [2.6,5.4,6.4,7.4,8.5,9.6,10.8,12.0,13.3,14.6,16.0,17.4,18.9,20.2].forEach(x=>add(h(x),1));
+    [3.1,6.4,7.6,8.9,10.3,11.8,13.4,15.2,17.1].forEach(x=>add(h(x),2));
+    add(h(17.1)+40000,2);
+    [3.4,6.9,8.3,9.9].forEach(x=>add(h(x),3));
+    [3.9,7.6,9.0,10.5,12.1,13.8,15.5,17.3,19.2].forEach(x=>add(h(x),4));
+    [4.2,8.5].forEach(x=>add(h(x),5));
+    d.roster[5].st='drop';d.roster[3].st='break';
+    add(Date.now()-40*60e3,21);add(Date.now()-90e3,null);
+  }else{
+    applyPreset(d,'wapack');d.waves.forEach(w=>w.date='');
+    [101,102,103,104,105,106].forEach(b=>R(b,'Runner',String(b),'50M'));
+    [201,202,203,204].forEach(b=>R(b,'Runner',String(b),'21.5M'));
+    const day=new Date();const at=(h,m,s)=>new Date(day.getFullYear(),day.getMonth(),day.getDate(),h,m,s).getTime();
+    add(at(12,6,41),102,'43M');add(at(13,12,9),201);add(at(13,40,55),203);add(at(14,22,30),101);
+    add(at(14,58,2),999);add(at(15,9,47),104);add(at(15,9,49),104);add(Date.now()-45000,null);
+  }
+}
+
+let storageOK=true;
+function migrate(d){
+  if(!d.cfg)d.cfg={};
+  d.dists.forEach(n=>{if(!d.cfg[n])d.cfg[n]=FIN();});
+  d.waves.forEach(w=>{if(w.date==null)w.date='';});
+  if(d.demo===true)d.demo='wapack';
+  if(d.timer==null)d.timer=false;if(d.pin==null)d.pin='';
+  d.v=2;return d;
+}
+function load(){
+  try{const raw=localStorage.getItem(KEY);if(raw){return migrate(Object.assign(DEF(),JSON.parse(raw)));}}catch(e){storageOK=false;}
+  const d=DEF();seedDemo(d,'wapack');return d;
+}
+let S=load();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));storageOK=true;}catch(e){storageOK=false;}renderStatus();}
+
+/* ---------- time math ---------- */
+const cfgOf=d=>S.cfg[d]||FIN();
+const isLaps=d=>!!d&&cfgOf(d).mode==='laps';
+const loopsOf=d=>isLaps(d)?0:Math.max(1,Math.round(Number(cfgOf(d).loops)||1));
+function clockAfter(st,hm){const p=hm.split(':').map(Number);const s0=new Date(st);let t=new Date(s0.getFullYear(),s0.getMonth(),s0.getDate(),p[0]||0,p[1]||0,p[2]||0).getTime();if(t<=st)t+=864e5;return t;}
+function distFor(f){if(f.dist)return f.dist;const r=f.bib!=null&&S.roster[f.bib];return r&&r.dist||null;}
+function waveFor(dist){return S.waves.find(w=>w.dists.includes(dist))||null;}
+function atDate(date,time){const a=date.split('-').map(Number),p=(time||'0:0:0').split(':').map(Number);return new Date(a[0],a[1]-1,a[2],p[0]||0,p[1]||0,p[2]||0).getTime();}
+function startOn(dayMs,time){const d=new Date(dayMs);const p=(time||'0:0:0').split(':').map(Number);return new Date(d.getFullYear(),d.getMonth(),d.getDate(),p[0]||0,p[1]||0,p[2]||0).getTime();}
+function waveStart(w,ref){return w.date?atDate(w.date,w.time):startOn(ref,w.time);}
+function startFor(dist,ref){const w=waveFor(dist);return w?waveStart(w,ref):null;}
+function elapsed(f){const d=distFor(f);if(!d)return null;const s=startFor(d,f.t);if(s==null)return null;const e=f.t-s;return e>=0?e:null;}
+function fmtE(ms){if(ms==null)return '—';const s=Math.floor(ms/1000);return Math.floor(s/3600)+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60);}
+function fmtHM(ms){const m=Math.max(0,Math.round(ms/60000));return Math.floor(m/60)+'h '+pad(m%60)+'m';}
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function multiDay(){return S.dists.some(d=>isLaps(d)&&(cfgOf(d).hours||0)>=12);}
+function fmtC(t){const d=new Date(t);let h=d.getHours();const ap=h<12?'a':'p';h=h%12||12;return (multiDay()?DAYS[d.getDay()]+' ':'')+h+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+ap;}
+function hms(t){const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());}
+const fmtMi=m=>(Math.round(m*10)/10).toString();
+function matchDist(s){
+  s=String(s||'').trim();if(!s)return null;
+  const exact=S.dists.find(d=>d.toLowerCase()===s.toLowerCase());if(exact)return exact;
+  const n=parseFloat(s.replace(/[^0-9.]/g,''));if(isNaN(n))return null;
+  const hour=/h(ou)?r/i.test(s);
+  const cands=S.dists.filter(d=>parseFloat(d.replace(/[^0-9.]/g,''))===n);
+  if(cands.length>1)return cands.find(d=>isLaps(d)===hour)||cands[0];
+  return cands[0]||null;
+}
+const live=()=>S.finishes.filter(f=>!f.del);
+const nameOf=r=>r?(r.name||((r.first||'')+' '+(r.last||'')).trim()):'';
+
+/* ---------- scoring ---------- */
+/* Lap races: each check-in completes one segment. A segment counts the long distance (early) when the runner
+   left before the switch time with less than the switch mileage, otherwise one loop. A segment counts only if the
+   runner left by the last-loop cutoff and returned before the course closed. */
+function computeAll(now){
+  now=now||Date.now();
+  const fin={},lap={},info={},loose=[],count={};
+  S.dists.forEach(d=>{if(isLaps(d))lap[d]={};else fin[d]=[];});
+  const L=live();
+  L.forEach(f=>{if(f.bib!=null)count[f.bib]=(count[f.bib]||0)+1;});
+  const latest={};
+  const byBib={};const multi={};const oc={};
+  S.dists.forEach(d=>{if(!isLaps(d))oc[d]=[];});
+  L.forEach(f=>{
+    if(f.bib==null){loose.push(f);info[f.id]={issue:'No bib'};return;}
+    const d=distFor(f);
+    if(!d||!(d in fin||d in lap)){loose.push(f);info[f.id]={issue:'No distance'};return;}
+    if(isLaps(d)){(byBib[f.bib]=byBib[f.bib]||{d,list:[]}).list.push(f);return;}
+    if(elapsed(f)==null){loose.push(f);info[f.id]={issue:'Before start'};return;}
+    if(loopsOf(d)>1){(multi[f.bib]=multi[f.bib]||{d,list:[]}).list.push(f);return;}
+    if(!latest[f.bib]||f.t>latest[f.bib].t)latest[f.bib]=f;
+  });
+  Object.values(latest).forEach(f=>{fin[distFor(f)].push(f);if(count[f.bib]>1){info[f.id]={issue:'×'+count[f.bib]};}});
+  L.forEach(f=>{if(f.bib!=null&&latest[f.bib]&&latest[f.bib]!==f&&!isLaps(distFor(f))&&loopsOf(distFor(f))<=1){loose.push(f);info[f.id]={issue:'Earlier ×'+count[f.bib]};}});
+  /* multi-loop finish races: every pass is logged; pass N is the finish */
+  S.dists.forEach(d=>{if(isLaps(d)||loopsOf(d)<=1)return;
+    Object.keys(S.roster).forEach(b=>{const r=S.roster[b];if(r.dist===d&&b[0]!=='~'&&!multi[b])multi[b]={d,list:[]};});});
+  Object.keys(multi).forEach(b=>{const x=multi[b];const c=cfgOf(x.d);const N=loopsOf(x.d);
+    const st=startFor(x.d,x.list.length?x.list[0].t:now);if(st==null)return;
+    const cut=c.lastLoopBy?clockAfter(st,c.lastLoopBy):Infinity,close=c.closeAt?clockAfter(st,c.closeAt):Infinity;
+    let k=0,prev=st,splits=[],stopped=false,done=false;
+    x.list.sort((a,b2)=>a.t-b2.t).forEach(f=>{
+      let issue=null;
+      if(f.t-prev<DUP_MIN*60e3)issue=k?'Double entry?':'Too fast?';
+      else if(done)issue='Extra crossing';
+      else if(stopped)issue='Out after cutoff';
+      else if(f.t>close)issue='After course closed';
+      if(issue){info[f.id]={issue};loose.push(f);return;}
+      k++;splits.push(f.t-prev);prev=f.t;
+      if(k===N){done=true;info[f.id]={loop:k,of:N,split:splits[k-1],finish:true,splits:splits.slice()};fin[x.d].push(f);}
+      else{const late=f.t>cut;info[f.id]={loop:k,of:N,split:splits[k-1],warn:late?'Past last-loop cutoff':null};if(late)stopped=true;}
+    });
+    if(!done&&now>=st){const r=S.roster[b];oc[x.d].push({bib:b,loops:k,of:N,lastT:k?prev:null,since:prev,splits,stopped,st:r&&r.st||'',missed:!stopped&&now>cut&&k<N-1});}
+  });
+  Object.keys(oc).forEach(d=>oc[d].sort((a,b)=>(b.loops-a.loops)||((a.lastT||0)-(b.lastT||0))));
+  Object.keys(fin).forEach(d=>fin[d].sort((a,b)=>elapsed(a)-elapsed(b)));
+  /* lap races */
+  Object.keys(lap).forEach(d=>{
+    const c=cfgOf(d);const w=waveFor(d);
+    Object.keys(S.roster).forEach(b=>{if(S.roster[b].dist===d&&b[0]!=='~'&&!byBib[b])byBib[b]={d,list:[]};});
+    if(!w){Object.values(byBib).filter(x=>x.d===d).forEach(x=>x.list.forEach(f=>{loose.push(f);info[f.id]={issue:'No start set'};}));return;}
+    Object.keys(byBib).forEach(b=>{const x=byBib[b];if(x.d!==d)return;
+      const ref=x.list.length?x.list[0].t:now;const st=waveStart(w,ref);
+      const close=c.hours?st+c.hours*3600e3:Infinity;const lastStart=c.lastStartH?st+c.lastStartH*3600e3:close;
+      let sw=Infinity;if(c.early&&c.earlyUntil){const p=c.earlyUntil.split(':').map(Number);const s0=new Date(st);sw=new Date(s0.getFullYear(),s0.getMonth(),s0.getDate(),p[0]||0,p[1]||0).getTime();if(sw<=st)sw+=864e5;}
+      let cum=0,prev=st,laps=0,last=null;
+      x.list.sort((a,b2)=>a.t-b2.t).forEach(f=>{
+        let issue=null;
+        if(f.t<st)issue='Before start';
+        else if(f.t-prev<DUP_MIN*60e3&&last)issue='Double entry?';
+        else if(f.t-prev<DUP_MIN*60e3&&!last)issue='Too fast?';
+        else if(prev>lastStart)issue='Left after last-loop cutoff';
+        else if(f.t>close)issue='After course closed';
+        if(issue){info[f.id]={issue};loose.push(f);return;}
+        const seg=f.mi!=null?f.mi:((c.early&&prev<sw&&cum<(c.earlyMi||0))?c.early:c.lap);
+        cum+=seg;laps++;prev=f.t;last=f;info[f.id]={seg,cum,lap:laps,auto:f.mi==null};
+      });
+      const r=S.roster[b];const stt=r&&r.st||'';
+      const nextSeg=(c.early&&prev<sw&&cum<(c.earlyMi||0))?c.early:c.lap;
+      const overdue=!stt&&now<close&&now-prev>nextSeg*(c.pace||36)*60e3&&prev<=lastStart;
+      lap[d][b]={bib:b,miles:cum,laps,last,lastT:last?last.t:null,since:prev,st:stt,overdue,finisher:cum>=(c.minMi||0)&&cum>0,el:last?last.t-st:null,list:x.list,start:st,close};
+    });
+  });
+  const lapRank={};
+  Object.keys(lap).forEach(d=>{lapRank[d]=Object.values(lap[d]).sort((a,b)=>(b.miles-a.miles)||((a.lastT||Infinity)-(b.lastT||Infinity))||(a.bib-b.bib));});
+  loose.sort((a,b)=>a.t-b.t);
+  return{fin,lap:lapRank,lapBy:lap,info,loose,count,oc};
+}
+
+/* ---------- undo + toast ---------- */
+const undoStack=[];let toastTimer=null;
+function commit(msg,fn,canUndo=true){
+  const before=JSON.stringify(S);fn();
+  if(canUndo){undoStack.push(before);if(undoStack.length>40)undoStack.shift();}
+  save();render();if(msg)toast(msg,canUndo);
+}
+function toast(msg,canUndo){
+  $('toastTxt').textContent=msg;$('toastUndo').hidden=!canUndo;$('toast').hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('toast').hidden=true;},4500);
+}
+$('toastUndo').onclick=()=>{if(!undoStack.length)return;S=migrate(JSON.parse(undoStack.pop()));save();render();$('toast').hidden=true;};
+
+/* ---------- timing view ---------- */
+let buf='';let selPending=null;
+function pendings(){return live().filter(f=>f.bib==null).sort((a,b)=>a.t-b.t);}
+function target(){const p=pendings();return p.find(f=>f.id===selPending)||p[0]||null;}
+function buzz(){try{navigator.vibrate&&navigator.vibrate(35);}catch(e){}}
+function afterMsg(id,fallback){const A=computeAll();const i=A.info[id];const f=S.finishes.find(x=>x.id===id);
+  if(i&&i.issue)return fallback+' · '+i.issue;
+  if(i&&i.seg!=null)return 'Bib '+f.bib+' · lap '+i.lap+' · +'+fmtMi(i.seg)+' → '+fmtMi(i.cum)+' mi';
+  if(i&&i.finish)return 'Bib '+f.bib+' FINISHED '+distFor(f)+' · '+fmtE(elapsed(f));
+  if(i&&i.loop)return 'Bib '+f.bib+' · loop '+i.loop+' of '+i.of+' · split '+fmtE(i.split)+(i.warn?' · PAST CUTOFF: stop this runner':'');
+  return fallback;}
+function pushCross(t,bib){const f={id:uid(),t,bib,dist:null,mi:null,dev:S.device,del:false};S.finishes.push(f);return f.id;}
+function record(){
+  const t=Date.now();buzz();wake(true);
+  const r=$('rec');r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash');
+  if(buf){const bib=buf;buf='';let id;commit('',()=>{id=pushCross(t,bib);});toast(afterMsg(id,'Bib '+bib+' at '+fmtC(t)),true);}
+  else commit('Time '+fmtC(t)+' · needs a bib',()=>pushCross(t,null));
+}
+function assign(){
+  if(!buf)return;const bib=buf;const tg=target();buf='';
+  if(tg){commit('',()=>{S.finishes.find(x=>x.id===tg.id).bib=bib;});selPending=null;toast(afterMsg(tg.id,'Bib '+bib+' → '+fmtC(tg.t)),true);}
+  else{const t=Date.now();buzz();let id;commit('',()=>{id=pushCross(t,bib);});toast(afterMsg(id,'Bib '+bib+' at '+fmtC(t)),true);}
+}
+function key(k){
+  if(k==='del')buf=buf.slice(0,-1);
+  else if(k==='ok'){assign();return;}
+  else if(buf.length<5)buf+=k;
+  renderEntry();
+}
+$('rec').addEventListener('click',record);
+$('keys').addEventListener('click',e=>{const b=e.target.closest('.key');if(b)key(b.dataset.k);});
+document.addEventListener('keydown',e=>{
+  if($('v-time').hidden||!$('overlay').hidden)return;
+  const tg=e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT')return;
+  if(/^[0-9]$/.test(e.key)){key(e.key);e.preventDefault();}
+  else if(e.key==='Backspace'){key('del');e.preventDefault();}
+  else if(e.key==='Enter'){key('ok');e.preventDefault();}
+  else if(e.key===' '){record();e.preventDefault();}
+});
+
+function renderEntry(){
+  const tg=target();const r=buf&&S.roster[buf];
+  $('bibVal').textContent=buf||'';
+  $('bibbox').classList.toggle('target',!!tg);
+  $('bibLbl').textContent=tg?'Bib for '+fmtC(tg.t):'Bib';
+  let who=tg?'Type the bib, then Save bib':'Type a bib, then Record time';
+  if(buf){
+    if(!r)who='Not on runner list';
+    else{who=nameOf(r)+' · '+(r.dist||'no distance');
+      if(loopsOf(r.dist)>1){const A=computeAll();const fz=A.fin[r.dist]&&A.fin[r.dist].find(f=>f.bib===buf);const o=A.oc[r.dist]&&A.oc[r.dist].find(x=>x.bib===buf);
+        if(fz)who+=' · finished';else if(o)who+=' · '+o.loops+' of '+o.of+' loops done'+(o.stopped?' · stopped at cutoff':o.missed?' · missed cutoff':'');}
+      if(isLaps(r.dist)){const A=computeAll();const x=A.lapBy[r.dist]&&A.lapBy[r.dist][buf];if(x)who+=' · '+fmtMi(x.miles)+' mi, '+x.laps+' lap'+(x.laps===1?'':'s')+(x.st==='drop'?' · DROPPED':x.st==='break'?' · on break':'');}}
+  }
+  $('bibWho').textContent=who;
+  $('okKey').textContent=tg?'Save bib':'Save + time';
+  const n=pendings().length;
+  $('recSub').textContent=buf?'Records bib '+buf+' now':(n?n+' time'+(n>1?'s':'')+' waiting for a bib':'Tap as a runner crosses · bib can come after');
+}
+function rowHTML(f,A,opts){
+  const r=f.bib!=null&&S.roster[f.bib];const dist=distFor(f);const i=A.info[f.id]||{};
+  const pend=f.bib==null;
+  const name=pend?'Needs a bib':(r?esc(nameOf(r)):'Bib not on list');
+  const sub=(dist?esc(dist):'Distance?')+' · '+fmtC(f.t)+(f.dev&&f.dev!==S.device?' · phone '+esc(f.dev):'');
+  const cls='row'+(pend||i.issue?' pend':'')+(opts&&opts.sel?' sel':'');
+  let right;
+  if(i.issue&&!pend)right='<span class="pill warn">'+esc(i.issue)+'</span>';
+  else if(i.seg!=null)right='+'+fmtMi(i.seg)+' · '+fmtMi(i.cum)+' mi';
+  else if(i.loop&&!i.finish)right=(i.warn?'<span class="pill warn">Cutoff</span> ':'')+'Loop '+i.loop+'/'+i.of;
+  else right=fmtE(elapsed(f));
+  return '<button class="'+cls+'" data-id="'+f.id+'"><span class="b num">'+(pend?'?':esc(f.bib))+'</span><span class="m"><span class="n">'+name+'</span><span class="d num">'+sub+'</span></span><span class="e num">'+right+'</span></button>';
+}
+function renderTime(){
+  $('demoBanner').hidden=!S.demo;
+  $('demoTxt').textContent=S.demo==='yeti'?'Frozen Yeti demo: a 30-hour race 20 hours in.':'Wapack demo: sample runners and times so you can try it.';
+  $('demoSwap').textContent=S.demo==='yeti'?'Try the Wapack demo':'Try the Frozen Yeti demo';
+  const tg=target();const A=computeAll();
+  const items=live().sort((a,b)=>b.t-a.t).slice(0,15);
+  $('recent').innerHTML=items.length?items.map(f=>rowHTML(f,A,{sel:tg&&f.id===tg.id})).join(''):'<div class="empty">No crossings yet. Tap Record time when the first runner comes in.</div>';
+  renderEntry();
+}
+$('recent').addEventListener('click',e=>{
+  const b=e.target.closest('.row');if(!b)return;const f=S.finishes.find(x=>x.id===b.dataset.id);if(!f)return;
+  if(f.bib==null&&!buf){selPending=f.id;renderTime();return;}
+  if(f.bib==null&&buf){selPending=f.id;assign();return;}
+  openEdit(f.id);
+});
+$('clearDemo').onclick=()=>commit('Demo cleared',()=>{const k=S.demo==='yeti'?'yeti':'wapack';S.roster={};S.finishes=[];S.demo=false;applyPreset(S,k);});
+$('demoSwap').onclick=()=>commit('',()=>{seedDemo(S,S.demo==='yeti'?'wapack':'yeti');});
+
+/* ---------- sheets ---------- */
+function openSheet(html){$('overlay').innerHTML='<div class="sheet" role="dialog" aria-modal="true">'+html+'</div>';$('overlay').hidden=false;
+  $('overlay').onclick=e=>{if(e.target===$('overlay'))closeEdit();};}
+function closeEdit(){$('overlay').hidden=true;$('overlay').innerHTML='';}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('overlay').hidden)closeEdit();});
+function armBtn(btn,label,fn){let armed=false;btn.onclick=()=>{if(!armed){armed=true;btn.textContent=label;setTimeout(()=>{armed=false;if(btn.isConnected)btn.textContent=btn.dataset.l;},3500);return;}fn();};btn.dataset.l=btn.textContent;}
+
+function openEdit(id){
+  const f=S.finishes.find(x=>x.id===id);if(!f)return;const A=computeAll();const i=A.info[id]||{};const d=distFor(f);
+  const others=live().filter(x=>x.bib!=null&&x.bib===f.bib&&x.id!==f.id);
+  const opts='<option value="">From runner list'+(f.bib&&S.roster[f.bib]?' ('+esc(S.roster[f.bib].dist)+')':'')+'</option>'+S.dists.map(x=>'<option'+(f.dist===x?' selected':'')+'>'+esc(x)+'</option>').join('');
+  const lapHTML=isLaps(d)?'<label class="f">Miles for this check-in<input type="number" inputmode="decimal" step="0.1" id="edMi" value="'+(f.mi!=null?f.mi:'')+'" placeholder="Automatic'+(i.seg!=null&&i.auto?' ('+fmtMi(i.seg)+')':'')+'"></label><p class="note">Leave blank to use the loop rule. Enter a number when a runner did a shorter or different segment.</p>':'';
+  openSheet('<h3>Edit crossing</h3>'+
+    (i.issue?'<p class="note"><span class="pill warn">'+esc(i.issue)+'</span> '+(i.issue==='Double entry?'||/×/.test(i.issue)?'Delete this one if it is a duplicate.':i.issue==='Too fast?'?'This came in too soon after the start to be a real lap.':'This crossing does not count toward results.')+'</p>':'')+
+    '<div class="grid2"><label class="f">Bib<input type="number" inputmode="numeric" id="edBib" value="'+esc(f.bib||'')+'"></label>'+
+    '<label class="f">Clock time<input type="time" step="1" id="edTime" value="'+hms(f.t)+'"></label></div>'+
+    '<label class="f">Distance<select id="edDist">'+opts+'</select></label>'+lapHTML+
+    (!isLaps(d)?'<p class="note">Runners entered in the 50 who stop at the start/finish after 43 miles: set Distance to 43M.</p>':'')+
+    (others.length&&!isLaps(d)?'<p class="note">Bib '+esc(f.bib)+' also crossed at '+others.map(o=>fmtC(o.t)).join(', ')+'. Results use the latest one.</p>':'')+
+    '<div class="acts"><button class="btn primary" id="edSave">Save</button><button class="btn" id="edCancel">Cancel</button><button class="btn danger" id="edDel" style="margin-left:auto">Delete</button></div>');
+  $('edCancel').onclick=closeEdit;
+  $('edSave').onclick=()=>{
+    const bib=$('edBib').value.trim()||null;const dist=$('edDist').value||null;const tv=$('edTime').value;const mi=$('edMi')?$('edMi').value.trim():'';
+    commit('Saved',()=>{const x=S.finishes.find(y=>y.id===id);x.bib=bib;x.dist=dist;x.mi=mi===''?null:Number(mi);
+      if(tv){const p=tv.split(':').map(Number);const dd=new Date(x.t);x.t=new Date(dd.getFullYear(),dd.getMonth(),dd.getDate(),p[0],p[1],p[2]||0).getTime();}});
+    closeEdit();
+  };
+  armBtn($('edDel'),'Tap again to delete',()=>{commit('Crossing deleted',()=>{S.finishes.find(y=>y.id===id).del=true;});closeEdit();});
+}
+
+function openRunner(key){
+  const r=S.roster[key];if(!r)return;const A=computeAll();
+  const lp=isLaps(r.dist)&&A.lapBy[r.dist]&&A.lapBy[r.dist][key];
+  const cross=key[0]==='~'?[]:live().filter(f=>f.bib===key).sort((a,b)=>a.t-b.t);
+  const st=r.st||'';
+  const chk=cross.length?'<div class="chk">'+cross.map(f=>{const i=A.info[f.id]||{};
+    return '<button data-id="'+f.id+'"><span class="num">'+(i.lap?i.lap:i.loop?i.loop:'·')+'</span><span class="num">'+fmtC(f.t)+'</span><span class="num">'+(i.issue?'<span class="pill warn">'+esc(i.issue)+'</span>':i.seg!=null?'+'+fmtMi(i.seg)+(i.auto?'':' ✎'):i.loop&&!i.finish?'split '+fmtE(i.split)+(i.warn?' <span class="pill warn">Cutoff</span>':''):fmtE(elapsed(f)))+'</span><span class="num x">'+(i.cum!=null?fmtMi(i.cum)+' mi':'')+'</span></button>';}).join('')+'</div>':'<p class="note">No crossings recorded yet.</p>';
+  openSheet('<h3>'+esc(nameOf(r)||'Runner')+'</h3>'+
+    (lp?'<p class="note num">'+fmtMi(lp.miles)+' miles · '+lp.laps+' check-ins'+(lp.last?' · last in '+fmtC(lp.lastT):'')+(lp.finisher?' · finisher':'')+'</p>':'')+
+    '<div class="cfg"><label class="f">Bib<input type="number" inputmode="numeric" id="rbBib" value="'+(key[0]==='~'?'':esc(key))+'"></label>'+
+    '<label class="f">First name<input type="text" id="rbFirst" value="'+esc(r.first||'')+'"></label>'+
+    '<label class="f">Last name<input type="text" id="rbLast" value="'+esc(r.last||'')+'"></label>'+
+    '<label class="f">Distance<select id="rbDist">'+S.dists.map(x=>'<option'+(r.dist===x?' selected':'')+'>'+esc(x)+'</option>').join('')+(S.dists.includes(r.dist)?'':'<option selected value="'+esc(r.dist||'')+'">'+esc(r.dist||'None')+'</option>')+'</select></label></div>'+
+    '<div class="f" style="display:grid;gap:6px"><span class="note" style="font-weight:600">Status</span><div class="stbtns" id="rbSt">'+
+      [['','Racing'],['break','On break'],['drop','Dropped / DNF'],['dns','Did not start']].map(a=>'<button class="btn small" data-s="'+a[0]+'" aria-pressed="'+(st===a[0])+'">'+a[1]+'</button>').join('')+'</div></div>'+
+    '<h2>Crossings</h2>'+chk+
+    '<div class="acts"><button class="btn primary" id="rbSave">Save</button><button class="btn" id="rbCancel">Cancel</button><button class="btn danger" id="rbDel" style="margin-left:auto">Remove runner</button></div>');
+  let newSt=st;
+  $('rbSt').onclick=e=>{const b=e.target.closest('button');if(!b)return;newSt=b.dataset.s;[...$('rbSt').children].forEach(x=>x.setAttribute('aria-pressed',x===b));};
+  $('overlay').querySelectorAll('.chk button').forEach(b=>b.onclick=()=>openEdit(b.dataset.id));
+  $('rbCancel').onclick=closeEdit;
+  $('rbSave').onclick=()=>{
+    const nb=$('rbBib').value.trim();
+    if(nb&&nb!==key&&S.roster[nb]){toast('Bib '+nb+' already belongs to '+nameOf(S.roster[nb]),false);return;}
+    commit('Runner saved',()=>{const x=S.roster[key];x.first=$('rbFirst').value.trim();x.last=$('rbLast').value.trim();x.name=(x.first+' '+x.last).trim();x.dist=$('rbDist').value;x.st=newSt;
+      if(nb&&nb!==key){delete S.roster[key];S.roster[nb]=x;if(key[0]!=='~')S.finishes.forEach(f=>{if(f.bib===key)f.bib=nb;});}});
+    closeEdit();
+  };
+  armBtn($('rbDel'),'Tap again to remove',()=>{commit('Runner removed',()=>{delete S.roster[key];});closeEdit();});
+}
+
+/* ---------- results ---------- */
+let resTab=null;
+function renderResults(){
+  const A=computeAll();const now=Date.now();
+  const fmt12=hm=>{const p=hm.split(':').map(Number);return ((p[0]%12)||12)+':'+pad(p[1]||0)+(p[0]<12?' a.m.':' p.m.');};
+  const cnt=d=>isLaps(d)?A.lap[d].filter(x=>x.laps>0).length:A.fin[d].length;
+  const tabs=S.dists.map(d=>({k:d,label:d+' · '+cnt(d)})).concat([{k:'__fix',label:'Needs attention · '+A.loose.length},{k:'__all',label:'All entries'}]);
+  if(!tabs.find(t=>t.k===resTab))resTab=S.dists[0]||'__all';
+  $('distSeg').innerHTML=tabs.map(t=>'<button data-k="'+esc(t.k)+'" aria-pressed="'+(t.k===resTab)+'">'+esc(t.label)+'</button>').join('');
+  let html='';$('resNote').hidden=true;
+  if(resTab==='__fix'||resTab==='__all'){
+    const rows=resTab==='__fix'?A.loose:live().sort((a,b)=>a.t-b.t);
+    html='<thead><tr><th>Clock</th><th>Bib</th><th>Name</th><th>Dist</th><th>Issue</th></tr></thead><tbody>'+
+      (rows.length?rows.map(f=>{const r=f.bib!=null&&S.roster[f.bib];const d=distFor(f);const i=A.info[f.id]||{};
+        return '<tr data-id="'+f.id+'"><td class="num">'+fmtC(f.t)+'</td><td class="num">'+esc(f.bib||'?')+'</td><td>'+(r?esc(nameOf(r)):'')+'</td><td>'+esc(d||'—')+'</td><td>'+(i.issue?'<span class="pill warn">'+esc(i.issue)+'</span>':'')+'</td></tr>';}).join('')
+       :'<tr><td colspan="5" class="empty">'+(resTab==='__fix'?'Nothing to fix. Every crossing has a bib, a distance and counts toward results.':'No entries yet.')+'</td></tr>')+'</tbody>';
+  }else if(isLaps(resTab)){
+    const c=cfgOf(resTab);const rows=A.lap[resTab];
+    const od=rows.filter(x=>x.overdue).length,onb=rows.filter(x=>x.st==='break').length;
+    $('resNote').hidden=false;
+    $('resNote').textContent='Ranked by miles, then by earliest last check-in. Finisher at '+(c.minMi||0)+' mi. '+(od?od+' overdue. ':'')+(onb?onb+' on break. ':'')+'Tap a runner to see every check-in.';
+    let pl=0;
+    html='<thead><tr><th class="r">Pl</th><th>Bib</th><th>Name</th><th class="r">Miles</th><th class="r">Laps</th><th>Status</th><th>Last in</th></tr></thead><tbody>'+
+      (rows.length?rows.map(x=>{const r=S.roster[x.bib];const counted=x.laps>0&&x.st!=='dns';if(counted)pl++;
+        let pill='';
+        if(x.st==='drop')pill='<span class="pill soft">Dropped</span>';
+        else if(x.st==='dns')pill='<span class="pill soft">DNS</span>';
+        else if(x.st==='break')pill='<span class="pill">On break</span>';
+        else if(x.overdue)pill='<span class="pill warn">Out '+fmtHM(now-x.since)+'</span>';
+        else if(now<x.close&&now>=x.start)pill='<span class="note">Out '+fmtHM(now-x.since)+'</span>';
+        if(x.finisher)pill+=' <span class="pill ok">Finisher</span>';
+        return '<tr data-bib="'+esc(x.bib)+'"'+(counted?'':' class="out"')+'><td class="r num">'+(counted?pl:'')+'</td><td class="num">'+esc(x.bib)+'</td><td>'+(r?esc(nameOf(r)):'<span class="note">Not on list</span>')+'</td><td class="r num"><b>'+fmtMi(x.miles)+'</b></td><td class="r num">'+x.laps+'</td><td>'+pill+'</td><td class="num">'+(x.lastT?fmtC(x.lastT):'—')+'</td></tr>';}).join('')
+       :'<tr><td colspan="7" class="empty">No '+esc(resTab)+' runners yet.</td></tr>')+'</tbody>';
+  }else{
+    const rows=A.fin[resTab]||[];const N=loopsOf(resTab);const c=cfgOf(resTab);const ocr=A.oc[resTab]||[];
+    const spl=a=>a.map(x=>fmtE(x).replace(/:\d\d$/,'')).join(' · ');
+    if(N>1){const out=ocr.filter(x=>!x.stopped&&x.st!=='drop'&&x.st!=='dns').length;$('resNote').hidden=false;
+      $('resNote').textContent=N+' loops to finish. '+out+' still on course.'+(c.lastLoopBy?' Final loop must start by '+fmt12(c.lastLoopBy):'')+' Tap a runner to see every loop.';}
+    const cols=N>1?6:5;
+    html='<thead><tr><th class="r">Pl</th><th>Bib</th><th>Name</th><th class="r">Time</th><th></th>'+(N>1?'<th>Loop splits</th>':'')+'</tr></thead><tbody>'+
+      rows.map((f,i)=>{const r=S.roster[f.bib];const inf=A.info[f.id]||{};const iss=inf.issue;
+        return '<tr data-'+(N>1&&r?'bib="'+esc(f.bib):'id="'+f.id)+'"><td class="r num">'+(i+1)+'</td><td class="num">'+esc(f.bib)+'</td><td>'+(r?esc(nameOf(r)):'<span class="note">Not on list</span>')+'</td><td class="r num"><b>'+fmtE(elapsed(f))+'</b></td><td>'+(iss?'<span class="pill warn">'+esc(iss)+'</span>':'')+'</td>'+(N>1?'<td class="num">'+spl(inf.splits||[])+'</td>':'')+'</tr>';}).join('')+
+      ocr.map(x=>{const r=S.roster[x.bib];let pill;
+        if(x.st==='drop')pill='<span class="pill soft">Dropped</span>';else if(x.st==='dns')pill='<span class="pill soft">DNS</span>';
+        else if(x.stopped)pill='<span class="pill warn">Stopped at cutoff</span>';else if(x.missed)pill='<span class="pill warn">Missed cutoff</span>';
+        else pill='<span class="note">On loop '+(x.loops+1)+' · out '+fmtHM(Date.now()-x.since)+'</span>';
+        return '<tr data-bib="'+esc(x.bib)+'" class="out"><td></td><td class="num">'+esc(x.bib)+'</td><td>'+(r?esc(nameOf(r)):'<span class="note">Not on list</span>')+'</td><td class="r num">'+x.loops+' of '+x.of+'</td><td>'+pill+'</td><td class="num">'+spl(x.splits)+'</td></tr>';}).join('')+
+      (!rows.length&&!ocr.length?'<tr><td colspan="'+cols+'" class="empty">No '+esc(resTab)+' finishers yet.</td></tr>':'')+'</tbody>';
+  }
+  $('resTable').innerHTML=html;
+  renderUSU(A);
+}
+$('distSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;resTab=b.dataset.k;renderResults();});
+$('resTable').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id],tr[data-bib]');if(!tr)return;
+  if(tr.dataset.bib){if(S.roster[tr.dataset.bib])openRunner(tr.dataset.bib);else{const f=live().filter(x=>x.bib===tr.dataset.bib).pop();if(f)openEdit(f.id);}}
+  else openEdit(tr.dataset.id);});
+
+/* ---------- export / merge ---------- */
+const csvCell=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+const toCSV=rows=>rows.map(r=>r.map(csvCell).join(',')).join('\n');
+function splitName(r){let first=r.first,last=r.last;if(first==null&&r.name){const sp=r.name.lastIndexOf(' ');first=sp>0?r.name.slice(0,sp):r.name;last=sp>0?r.name.slice(sp+1):'';}return[first||'',last||''];}
+function lapFinishers(A,d){return A.lap[d].filter(x=>x.laps>0&&x.st!=='dns');}
+function resultsCSV(){
+  const A=computeAll();const out=[['Distance','Place','Bib','Name','Sex','Age','Time','Miles','Laps','Finisher','Status','Last clock','Loop splits']];
+  S.dists.forEach(d=>{
+    if(isLaps(d))lapFinishers(A,d).forEach((x,i)=>{const r=S.roster[x.bib]||{};out.push([d,i+1,x.bib,nameOf(r),r.sex||'',r.age||'',fmtE(x.el),fmtMi(x.miles),x.laps,x.finisher?'Y':'N',x.st==='drop'?'Dropped':'',x.lastT?new Date(x.lastT).toLocaleString():'']);});
+    else A.fin[d].forEach((f,i)=>{const r=S.roster[f.bib]||{};out.push([d,i+1,f.bib,nameOf(r),r.sex||'',r.age||'',fmtE(elapsed(f)),'',loopsOf(d)>1?loopsOf(d):'','Y','',new Date(f.t).toLocaleString(),((A.info[f.id]||{}).splits||[]).map(fmtE).join(' / ')]);});
+  });
+  return toCSV(out);
+}
+function backupCSV(){
+  const out=[['id','device','clock','bib','distance','miles','deleted']];
+  S.finishes.forEach(f=>out.push([f.id,f.dev||'',new Date(f.t).toISOString(),f.bib||'',f.dist||'',f.mi==null?'':f.mi,f.del?1:0]));
+  return toCSV(out);
+}
+function runregCSV(){
+  const A=computeAll();const anyLap=S.dists.some(isLaps);
+  const out=[anyLap?['Place','First Name','Last Name','Time','Miles']:['Place','First Name','Last Name','Time']];const heads=new Set();
+  S.dists.forEach(d=>{
+    if(isLaps(d)){const rows=lapFinishers(A,d).filter(x=>x.finisher);if(!rows.length)return;out.push([d]);heads.add(out.length-1);
+      rows.forEach((x,i)=>{const n=splitName(S.roster[x.bib]||{});out.push([i+1,n[0],n[1]||'Bib '+x.bib,fmtE(x.el),fmtMi(x.miles)]);});}
+    else{if(!A.fin[d].length)return;out.push([d]);heads.add(out.length-1);
+      A.fin[d].forEach((f,i)=>{const n=splitName(S.roster[f.bib]||{});const row=[i+1,n[0],n[1]||'Bib '+f.bib,fmtE(elapsed(f))];if(anyLap)row.push('');out.push(row);});}
+  });
+  return out.map((r,i)=>heads.has(i)?csvCell(r[0]):r.map(csvCell).join(',')).join('\n');
+}
+function renderUSU(A){
+  const n=S.dists.reduce((a,d)=>a+(isLaps(d)?lapFinishers(A,d).filter(x=>x.finisher).length:A.fin[d].length),0);
+  $('usuBtns').innerHTML='<button class="btn small primary" data-m="copy">Copy RunReg file ('+n+' finishers)</button>'+(topLevel?'<button class="btn small primary" data-m="dl">Download RunReg file</button>':'');
+  const noName=S.dists.reduce((a,d)=>a+(isLaps(d)?A.lap[d].filter(x=>x.laps&&!S.roster[x.bib]).length:A.fin[d].filter(f=>!S.roster[f.bib]).length),0);
+  const lapNote=S.dists.filter(isLaps).map(d=>d+' lists runners who reached '+(cfgOf(d).minMi||0)+' mi.').join(' ');
+  $('usuWarn').textContent=(A.loose.length?A.loose.length+' crossing'+(A.loose.length>1?'s':'')+' still need attention. ':'')+(noName?noName+' runner'+(noName>1?'s are':' is')+' not on the runner list and will show as "Bib ###". ':'')+lapNote;
+}
+$('usuBtns').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;const txt=runregCSV();
+  if(b.dataset.m==='dl')dl('runreg-results-'+stamp()+'.csv',txt);else showExport(txt);});
+function showExport(txt){
+  const box=$('exportBox');box.hidden=false;box.value=txt;
+  const done=()=>toast('Copied to clipboard',false);
+  const fallback=()=>{box.focus();box.select();toast('Selected. Use Copy from the menu.',false);};
+  try{navigator.clipboard.writeText(txt).then(done,fallback);}catch(e){fallback();}
+}
+$('copyResults').onclick=()=>showExport(resultsCSV());
+$('copyBackup').onclick=()=>showExport(backupCSV());
+const topLevel=(()=>{try{return window.self===window.top;}catch(e){return false;}})();
+function dl(name,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
+if(topLevel){$('dlResults').hidden=false;$('dlBackup').hidden=false;}
+const stamp=()=>ymd(Date.now());
+const slug=()=>(S.event||'race').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+$('dlResults').onclick=()=>dl(slug()+'-results-'+stamp()+'.csv',resultsCSV());
+$('dlBackup').onclick=()=>dl(slug()+'-backup-'+S.device+'-'+stamp()+'.csv',backupCSV());
+
+function parseCSV(text){
+  const rows=[];let row=[],cell='',q=false;
+  const tab=text.indexOf('\t')>=0&&text.split('\n')[0].indexOf(',')<0;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++;}else q=false;}else cell+=c;}
+    else if(c==='"'&&cell==='')q=true;
+    else if(c===(tab?'\t':',')){row.push(cell);cell='';}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}
+    else cell+=c;}
+  if(cell!==''||row.length){row.push(cell);rows.push(row);}
+  return rows.map(r=>r.map(s=>s.trim())).filter(r=>r.some(s=>s!==''));
+}
+$('mergeBtn').onclick=()=>{
+  const rows=parseCSV($('mergeBox').value);
+  if(!rows.length||rows[0][0].toLowerCase()!=='id'){toast('That is not a backup. Use Copy backup on the other phone.',false);return;}
+  const h=rows[0].map(s=>s.toLowerCase());const ix=k=>h.indexOf(k);
+  const have=new Set(S.finishes.map(f=>f.id));let add=0,skip=0;const incoming=[];
+  rows.slice(1).forEach(r=>{const id=r[ix('id')];const t=Date.parse(r[ix('clock')]);if(!id||isNaN(t))return;
+    if(have.has(id)){skip++;return;}
+    const mi=ix('miles')>=0&&r[ix('miles')]!==''?Number(r[ix('miles')]):null;
+    incoming.push({id,t,bib:r[ix('bib')]||null,dist:matchDist(r[ix('distance')]),mi,dev:r[ix('device')]||'?',del:r[ix('deleted')]==='1'});add++;});
+  commit('Merged '+add+' entries'+(skip?', '+skip+' already here':''),()=>{S.finishes.push(...incoming);});
+  $('mergeBox').value='';
+};
+
+/* ---------- runner import ---------- */
+let lastImport=null;
+function importRows(rows,source){
+  if(!rows.length){toast('No rows found in '+source,false);return;}
+  let hi=rows.findIndex(r=>r.some(c=>/name|bib|first|last/i.test(c)));
+  let h=null,start=0;
+  if(hi>=0&&hi<5){h=rows[hi].map(s=>s.toLowerCase().trim());start=hi+1;}
+  const find=(test)=>h?h.findIndex(test):-1;
+  const has=(...k)=>x=>k.some(n=>x===n||x.includes(n));
+  const cB=h?find(x=>/^bib|bib\b|bib ?#|bib number|race number|^number$|^#$/.test(x)):0;
+  const cF=find(x=>x.includes('first')),cL=find(x=>x.includes('last')&&!x.includes('updated')),
+        cN=h?find(x=>x.includes('name')&&!x.includes('first')&&!x.includes('last')&&!x.includes('team')&&!x.includes('emergency')&&!x.includes('event')&&!x.includes('race')):1,
+        cD=h?find(x=>/distance|category|^race$|race name|^event$|division|course/.test(x)):2,
+        cS=h?find(has('gender','sex')):3,cA=h?find(x=>x==='age'||x.startsWith('age')&&!x.includes('group')):4,cC=find(has('city','town')),cT=find(x=>x==='state'||x.includes('state')||x.includes('province'));
+  const g=(r,i)=>i>=0?(r[i]||'').trim():'';
+  const roster={};let n=0,noBib=0;const unk={};const dup=[];
+  rows.slice(start).forEach(r=>{
+    let first=g(r,cF),last=g(r,cL);
+    if(!first&&!last){const full=g(r,cN);if(full.includes(',')){const p=full.split(',');last=p[0].trim();first=p.slice(1).join(',').trim();}else{const sp=full.lastIndexOf(' ');first=sp>0?full.slice(0,sp):full;last=sp>0?full.slice(sp+1):'';}}
+    if(!first&&!last)return;
+    const rawD=g(r,cD);const dist=matchDist(rawD);if(!dist&&rawD)unk[rawD]=(unk[rawD]||0)+1;
+    const bibN=parseInt(g(r,cB),10);let key=isNaN(bibN)?null:String(bibN);
+    if(key&&roster[key]){dup.push(key);key=null;}
+    if(!key){key='~'+uid()+n;noBib++;}
+    roster[key]={first,last,name:(first+' '+last).trim(),dist:dist||rawD,sex:g(r,cS),age:g(r,cA),city:g(r,cC),state:g(r,cT),st:''};n++;
+  });
+  if(!n){toast('Found no runner names in '+source+'. Check it has a name column.',false);return;}
+  lastImport={unk,dup,noBib};
+  commit('Loaded '+n+' runners from '+source,()=>{if(S.demo){S.finishes=[];S.demo=false;}S.roster=roster;});
+}
+$('rosterImport').onclick=()=>{const rows=parseCSV($('rosterBox').value);if(!rows.length){toast('Paste runners first',false);return;}importRows(rows,'pasted rows');$('rosterBox').value='';};
+let xlsxLoading=null;
+function loadXLSX(){
+  if(window.XLSX)return Promise.resolve();
+  if(xlsxLoading)return xlsxLoading;
+  const tryLoad=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=()=>window.XLSX?ok():no();s.onerror=no;document.head.appendChild(s);});
+  xlsxLoading=tryLoad('xlsx.full.min.js').catch(()=>tryLoad('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'));
+  xlsxLoading.catch(()=>{xlsxLoading=null;});
+  return xlsxLoading;
+}
+function readFile(file){
+  if(!file)return;
+  const isX=/\.xlsx?$/i.test(file.name);
+  const fr=new FileReader();
+  fr.onerror=()=>toast('Could not read '+file.name,false);
+  if(isX){
+    fr.onload=()=>loadXLSX().then(()=>{
+      try{const wb=window.XLSX.read(new Uint8Array(fr.result),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];
+        const rows=window.XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}).map(r=>r.map(c=>String(c).trim())).filter(r=>r.some(c=>c!==''));
+        importRows(rows,file.name);}catch(e){toast('Could not open '+file.name+'. Save it as CSV and try again.',false);}
+    },()=>toast('Excel reader not available offline here. Save the file as CSV and choose that.',false));
+    fr.readAsArrayBuffer(file);
+  }else{fr.onload=()=>importRows(parseCSV(String(fr.result).replace(/^﻿/,'')),file.name);fr.readAsText(file);}
+  $('rosterFile').value='';
+}
+$('rosterFile').addEventListener('change',e=>readFile(e.target.files[0]));
+['dragover','dragenter'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('over');}));
+['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over');}));
+$('drop').addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)readFile(f);});
+$('addRunner').onclick=()=>{
+  const bib=$('addBib').value.trim(),first=$('addFirst').value.trim(),last=$('addLast').value.trim(),dist=$('addDist').value;
+  if(!first&&!last){toast('Enter a name',false);return;}
+  if(bib&&S.roster[bib]){toast('Bib '+bib+' already belongs to '+nameOf(S.roster[bib]),false);return;}
+  commit('Added '+(first+' '+last).trim(),()=>{S.roster[bib||('~'+uid())]={first,last,name:(first+' '+last).trim(),dist,sex:'',age:'',city:'',state:'',st:''};});
+  ['addBib','addFirst','addLast'].forEach(i=>$(i).value='');
+};
+
+function renderRoster(){
+  const keys=Object.keys(S.roster);const by={};let noBib=0,noDist=0;
+  keys.forEach(k=>{const r=S.roster[k];const d=S.dists.includes(r.dist)?r.dist:'';if(d)by[d]=(by[d]||0)+1;else noDist++;if(k[0]==='~')noBib++;});
+  $('rosterSum').innerHTML=keys.length?'<span class="pill">'+keys.length+' runners</span>'+S.dists.map(d=>'<span class="pill soft">'+esc(d)+' · '+(by[d]||0)+'</span>').join('')+(noBib?'<span class="pill warn">'+noBib+' need a bib</span>':'')+(noDist?'<span class="pill warn">'+noDist+' no distance</span>':''):'<span class="note">No runners loaded yet.</span>';
+  const w=[];
+  if(lastImport){const u=Object.keys(lastImport.unk);if(u.length)w.push('Distances not recognized: '+u.map(x=>'"'+x+'" ('+lastImport.unk[x]+')').join(', ')+'. Rename them under Distances or set each runner\'s distance.');
+    if(lastImport.dup.length)w.push('Bib used twice in the file: '+lastImport.dup.join(', ')+'. The second runner was loaded without a bib.');}
+  $('rosterWarn').hidden=!w.length;$('rosterWarn').textContent=w.join(' ');
+  const q=$('rosterSearch').value.trim().toLowerCase();
+  let list=keys.map(k=>({k,r:S.roster[k]}));
+  if(q)list=list.filter(x=>x.k.includes(q)||nameOf(x.r).toLowerCase().includes(q));
+  list.sort((a,b)=>(a.k[0]==='~')-(b.k[0]==='~')||(a.k[0]==='~'?(a.r.last||'').localeCompare(b.r.last||''):Number(a.k)-Number(b.k)));
+  const shown=list.slice(0,300);
+  $('rosterTable').innerHTML=keys.length?'<thead><tr><th>Bib</th><th>Name</th><th>Dist</th><th>Status</th></tr></thead><tbody>'+
+    shown.map(x=>'<tr data-k="'+esc(x.k)+'"><td class="num">'+(x.k[0]==='~'?'<input type="number" inputmode="numeric" placeholder="Bib" id="bib-'+esc(x.k.slice(1))+'" data-assign="'+esc(x.k)+'" aria-label="Bib for '+esc(nameOf(x.r))+'">':esc(x.k))+'</td><td>'+esc(nameOf(x.r))+'</td><td>'+(S.dists.includes(x.r.dist)?esc(x.r.dist):'<span class="pill warn">'+esc(x.r.dist||'none')+'</span>')+'</td><td>'+(x.r.st==='drop'?'Dropped':x.r.st==='break'?'On break':x.r.st==='dns'?'DNS':'')+'</td></tr>').join('')+
+    (list.length>shown.length?'<tr><td colspan="4" class="note">'+(list.length-shown.length)+' more. Search to narrow.</td></tr>':'')+'</tbody>':'';
+  $('addDist').innerHTML=S.dists.map(d=>'<option>'+esc(d)+'</option>').join('');
+}
+$('rosterSearch').addEventListener('input',renderRoster);
+$('rosterTable').addEventListener('change',e=>{const k=e.target.dataset.assign;if(!k)return;const bib=String(parseInt(e.target.value,10));if(bib==='NaN')return;
+  if(S.roster[bib]){toast('Bib '+bib+' already belongs to '+nameOf(S.roster[bib]),false);e.target.value='';return;}
+  commit('Bib '+bib+' → '+nameOf(S.roster[k]),()=>{S.roster[bib]=S.roster[k];delete S.roster[k];});});
+$('rosterTable').addEventListener('click',e=>{if(e.target.tagName==='INPUT')return;const tr=e.target.closest('tr[data-k]');if(tr)openRunner(tr.dataset.k);});
+
+/* ---------- setup ---------- */
+function renderSetup(){
+  $('presetBtns').innerHTML=Object.keys(PRESETS).map(k=>'<button class="btn small'+(S.preset===k?' primary':'')+'" data-p="'+k+'">'+esc(PRESETS[k].label)+'</button>').join('');
+  if(document.activeElement!==$('setEvent'))$('setEvent').value=S.event;
+  if(document.activeElement!==$('setDevice'))$('setDevice').value=S.device;
+  if(document.activeElement!==$('setDists'))$('setDists').value=S.dists.join(', ');
+  const ae=document.activeElement&&document.activeElement.id;
+  $('distCfg').innerHTML=S.dists.map((d,i)=>{const c=cfgOf(d);const L=c.mode==='laps';
+    const tm=(f,lab,v)=>'<label class="f">'+lab+'<input type="time" id="dc-'+i+'-'+f+'" data-d="'+esc(d)+'" data-f="'+f+'" value="'+esc(v||'')+'"></label>';
+    const num=(f,lab,v,step)=>'<label class="f">'+lab+'<input type="number" inputmode="decimal" step="'+(step||1)+'" id="dc-'+i+'-'+f+'" data-d="'+esc(d)+'" data-f="'+f+'" value="'+(v==null?'':v)+'"></label>';
+    return '<div class="dcard"><div class="top"><strong>'+esc(d)+'</strong><label class="f">Scoring<select id="dc-'+i+'-mode" data-d="'+esc(d)+'" data-f="mode"><option value="finish"'+(L?'':' selected')+'>Finish time</option><option value="laps"'+(L?' selected':'')+'>Laps · most miles</option></select></label></div>'+
+      (L?'<div class="cfg">'+num('lap','Loop miles',c.lap,0.1)+num('early','Long segment miles',c.early,0.1)+
+        '<label class="f">Long segments until<input type="time" id="dc-'+i+'-earlyUntil" data-d="'+esc(d)+'" data-f="earlyUntil" value="'+esc(c.earlyUntil||'')+'"></label>'+
+        num('earlyMi','…or until miles',c.earlyMi,1)+num('minMi','Finisher minimum miles',c.minMi,1)+num('hours','Race length (hours)',c.hours,0.5)+num('lastStartH','Last loop must start by (hour)',c.lastStartH,0.5)+num('pace','Overdue after (min per mile)',c.pace,1)+'</div>'+
+        '<p class="note">A check-in counts the long segment when the runner left before the switch time with fewer than the switch miles, otherwise one loop. If the course gets shortened, change these and results recalculate. Check-ins you edited by hand keep their miles.</p>':
+        '<div class="cfg">'+num('loops','Loops to finish',loopsOf(d),1)+tm('lastLoopBy','Final loop must start by',c.lastLoopBy)+tm('closeAt','Course closes',c.closeAt)+'</div>'+
+        (loopsOf(d)>1?'<p class="note">Record every runner each time they come through. Their pass number '+loopsOf(d)+' is the finish. A runner who comes in after the final-loop cutoff is flagged so you can stop them. Set Loops to 1 to record finishes only.</p>':''))+'</div>';}).join('');
+  if(ae&&$(ae)&&ae.startsWith('dc-'))$(ae).focus();
+  $('wavesBox').innerHTML=S.waves.map(w=>'<div class="wave" data-w="'+w.id+'"><div class="top">'+
+    '<label class="f">Name<input type="text" id="wn-'+w.id+'" data-f="name" value="'+esc(w.name)+'"></label>'+
+    '<label class="f">Start time<input type="time" step="1" id="wt-'+w.id+'" data-f="time" value="'+esc(w.time)+'"></label></div>'+
+    '<label class="f">Date (blank = same day as each finish)<input type="date" id="wd-'+w.id+'" data-f="date" value="'+esc(w.date||'')+'"></label>'+
+    '<div class="chips">'+S.dists.map(d=>'<label><input type="checkbox" data-f="dist" value="'+esc(d)+'"'+(w.dists.includes(d)?' checked':'')+'>'+esc(d)+'</label>').join('')+'</div>'+
+    '<div class="acts"><button class="btn small primary" data-a="now">Started now</button>'+(S.waves.length>1?'<button class="btn small danger" data-a="rm">Remove</button>':'')+'</div></div>').join('');
+  renderRoster();
+}
+let presetArm=null;
+$('presetBtns').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;const k=b.dataset.p;
+  if(presetArm!==k){presetArm=k;b.textContent='Tap again to use '+PRESETS[k].label;setTimeout(()=>{presetArm=null;if($('v-setup').hidden===false)renderSetup();},3500);return;}
+  presetArm=null;commit(PRESETS[k].label+' template applied',()=>{if(S.demo&&(k==='yeti'||k==='wapack')){seedDemo(S,k);}else{if(S.demo){S.finishes=[];S.roster={};S.demo=false;}applyPreset(S,k);}
+    Object.values(S.roster).forEach(r=>{const m=matchDist(r.dist);if(m)r.dist=m;});});});
+$('setEvent').onchange=e=>commit('',()=>{S.event=e.target.value.trim()||'Race';},false);
+$('setDevice').onchange=e=>commit('',()=>{S.device=e.target.value.trim()||'A';},false);
+$('setDists').onchange=e=>commit('Distances updated',()=>{
+  const list=e.target.value.split(',').map(s=>s.trim()).filter(Boolean);if(!list.length)return;
+  S.dists=list;list.forEach(d=>{if(!S.cfg[d])S.cfg[d]=FIN();});S.waves.forEach(w=>w.dists=w.dists.filter(d=>list.includes(d)));
+  Object.values(S.roster).forEach(r=>{const m=matchDist(r.dist);if(m)r.dist=m;});});
+$('distCfg').addEventListener('change',e=>{const d=e.target.dataset.d,f=e.target.dataset.f;if(!d)return;
+  commit(f==='mode'?d+' scoring changed':'Results updated',()=>{const c=S.cfg[d]=S.cfg[d]||FIN();
+    if(f==='mode'){c.mode=e.target.value;if(c.mode==='laps'){c.lap=c.lap||5;if(c.minMi==null)c.minMi=0;if(c.pace==null)c.pace=36;}}
+    else if(e.target.type==='time')c[f]=e.target.value;
+    else c[f]=e.target.value===''?null:Number(e.target.value);});});
+$('wavesBox').addEventListener('change',e=>{
+  const card=e.target.closest('.wave');if(!card)return;const id=card.dataset.w;const f=e.target.dataset.f;
+  commit(f==='time'||f==='date'?'Start changed · results updated':'',()=>{const w=S.waves.find(x=>x.id===id);
+    if(f==='name')w.name=e.target.value;
+    if(f==='date')w.date=e.target.value||'';
+    if(f==='time'&&e.target.value)w.time=e.target.value.length===5?e.target.value+':00':e.target.value;
+    if(f==='dist'){const d=e.target.value;if(e.target.checked){S.waves.forEach(o=>o.dists=o.dists.filter(x=>x!==d));w.dists.push(d);}else w.dists=w.dists.filter(x=>x!==d);}
+  },f!=='name');
+});
+$('wavesBox').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;const id=b.closest('.wave').dataset.w;
+  if(b.dataset.a==='now')commit('Start set to '+fmtC(Date.now()),()=>{const w=S.waves.find(x=>x.id===id);w.time=hms(Date.now());w.date=ymd(Date.now());});
+  if(b.dataset.a==='rm')commit('Start removed',()=>{S.waves=S.waves.filter(x=>x.id!==id);});
+});
+$('addWave').onclick=()=>commit('Start added',()=>S.waves.push({id:uid(),name:'Start '+(S.waves.length+1),date:'',time:'07:00:00',dists:[]}));
+let resetArmed=false;
+$('resetBtn').onclick=()=>{
+  if(!resetArmed){resetArmed=true;$('resetBtn').textContent='Tap again to erase everything';setTimeout(()=>{resetArmed=false;$('resetBtn').textContent='Erase everything';},4000);return;}
+  archive();commit('Everything erased',()=>{const d=DEF();Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,d);});
+  resetArmed=false;$('resetBtn').textContent='Erase everything';lastImport=null;
+};
+
+/* ---------- wake lock ---------- */
+let lock=null,wantLock=false;
+async function wake(on){
+  wantLock=on;
+  try{if(on&&!lock&&navigator.wakeLock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null;renderWake();});}}catch(e){}
+  renderWake();
+}
+function renderWake(){$('wakeBtn').textContent=lock?'Screen stays on ✓':(navigator.wakeLock?'Keep screen on':'Screen lock: use phone settings');}
+$('wakeBtn').onclick=()=>wake(true);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wantLock)wake(true);});
+
+/* ---------- timer mode + race link ---------- */
+function openHelp(){
+  openSheet('<h3>How to time</h3><ol class="howto">'+
+  '<li>A runner crosses: tap the big yellow <b>Record time</b> button.</li>'+
+  '<li>Type their <b>bib number</b> on the keypad, then tap <b>Save bib</b>.</li>'+
+  '<li>If you can see the bib before they cross, type it first, then tap yellow. That does both at once.</li>'+
+  '<li>An <b>orange row</b> still needs a bib. Type the bib, then tap Save bib.</li>'+
+  '<li>Made a mistake? Tap <b>Undo</b> on the black message, or tap the row to fix it.</li>'+
+  '<li>If the message says <b>PAST CUTOFF</b>, tell that runner they are finished for the day.</li></ol>'+
+  '<p class="note">Everything saves by itself. If the app closes, open TARC Time again and your times are still there.</p>'+
+  '<div class="acts"><button class="btn primary" id="hx">Got it</button></div>');
+  $('hx').onclick=closeEdit;
+}
+function openDirector(){
+  const go=()=>{unlocked=true;closeEdit();applyTimerUI();show('results');};
+  if(!S.pin){go();return;}
+  openSheet('<h3>Race director</h3><p class="note">Enter the director code to open Results and Setup.</p>'+
+    '<label class="f">Director code<input type="password" inputmode="numeric" id="pinIn" autocomplete="off"></label>'+
+    '<div class="acts"><button class="btn primary" id="pinGo">Open</button><button class="btn" id="pinX">Cancel</button></div>');
+  const tryIt=()=>{if($('pinIn').value.trim()===String(S.pin))go();else{toast('That code is not right. Ask the race director.',false);$('pinIn').value='';}};
+  $('pinGo').onclick=tryIt;$('pinIn').onkeydown=e=>{if(e.key==='Enter')tryIt();};$('pinX').onclick=closeEdit;
+  setTimeout(()=>{try{$('pinIn').focus();}catch(e){}},50);
+}
+$('helpBtn').onclick=openHelp;
+$('dirBtn').onclick=openDirector;
+$('lockBtn').onclick=()=>{unlocked=false;applyTimerUI();show('time');toast('Locked for timers',false);};
+$('setTimer').onchange=e=>{const on=e.target.checked;commit(on?'Timer mode on':'Timer mode off',()=>{S.timer=on;},false);if(on){unlocked=true;applyTimerUI();renderSetup();}};
+$('setPin').onchange=e=>commit('Director code saved',()=>{S.pin=e.target.value.replace(/\D/g,'').slice(0,8);},false);
+$('pkgName').onchange=e=>commit('',()=>{S.pkgName=cleanName(e.target.value);},false);
+const cleanName=v=>String(v||'').toLowerCase().trim().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+function siteBase(){return topLevel&&/^https?:$/.test(location.protocol)?location.origin+location.pathname:'https://YOUR-SITE/';}
+function pkgNameNow(){return cleanName(S.pkgName||S.preset||S.event)||'race';}
+function buildPkg(){const name=pkgNameNow();
+  const roster={};Object.keys(S.roster).forEach(k=>{roster[k]=Object.assign({},S.roster[k],{st:''});});
+  return{name,json:JSON.stringify({app:'tarc-time',v:1,name,ver:Date.now(),event:S.event,preset:S.preset,dists:S.dists,cfg:S.cfg,waves:S.waves,roster,pin:S.pin||'',timer:true})};}
+$('pkgCopy').onclick=()=>showExport(buildPkg().json);
+$('pkgDl').onclick=()=>{const p=buildPkg();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([p.json],{type:'application/json'}));a.download=p.name+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+  toast('Saved '+p.name+'.json. Put it in the races folder.',false);};
+function renderPkg(){
+  if(document.activeElement!==$('pkgName'))$('pkgName').value=pkgNameNow();
+  if(document.activeElement!==$('setPin'))$('setPin').value=S.pin||'';
+  $('setTimer').checked=!!S.timer;$('pkgDl').hidden=!topLevel;
+  $('pkgLink').textContent=siteBase()+'#'+pkgNameNow()+'   ← race file: races/'+pkgNameNow()+'.json';
+  $('lockCard').hidden=!(S.timer&&unlocked);
+  renderArch();
+}
+/* earlier races kept on this phone */
+const ARCH='tarc-time-archive';
+function readArch(){try{return JSON.parse(localStorage.getItem(ARCH)||'[]');}catch(e){return[];}}
+function archive(){if(S.demo||!live().length&&!Object.keys(S.roster).length)return;
+  try{const a=readArch();a.unshift({at:Date.now(),event:S.event,n:live().length,state:JSON.stringify(S)});localStorage.setItem(ARCH,JSON.stringify(a.slice(0,5)));}catch(e){}}
+function renderArch(){const a=readArch();
+  $('archList').innerHTML=a.length?a.map((x,i)=>'<div class="acts" style="align-items:center;justify-content:space-between"><span>'+esc(x.event)+' · '+x.n+' crossings · saved '+esc(new Date(x.at).toLocaleDateString())+'</span><button class="btn small" data-ai="'+i+'">Restore</button></div>').join(''):'<span class="note">None yet.</span>';
+  $('archList').querySelectorAll('button[data-ai]').forEach(b=>armBtn(b,'Tap again to restore',()=>{const x=readArch()[Number(b.dataset.ai)];if(!x)return;
+    const rest=readArch().filter((_,j)=>j!==Number(b.dataset.ai));archive();
+    try{const cur=readArch()[0];localStorage.setItem(ARCH,JSON.stringify((cur&&cur.at>x.at?[cur]:[]).concat(rest).slice(0,5)));}catch(e){}
+    S=migrate(Object.assign(DEF(),JSON.parse(x.state)));save();render();toast('Restored '+x.event,false);}));
+}
+/* race link: site/#name loads races/name.json */
+function pkgMsg(text,label,fn){$('pkgTxt').textContent=text;$('pkgActs').innerHTML='';
+  if(label){const b=document.createElement('button');b.className='btn small primary';b.textContent=label;$('pkgActs').appendChild(b);armBtn(b,'Tap again to switch',()=>{$('pkgBanner').hidden=true;fn();});}
+  $('pkgBanner').hidden=false;}
+function applyPkg(pkg){const dev=S.device||'A';const d=DEF();Object.keys(S).forEach(k=>delete S[k]);
+  Object.assign(S,d,{event:pkg.event,preset:pkg.preset||'',dists:pkg.dists,cfg:pkg.cfg,waves:pkg.waves,roster:pkg.roster||{},pin:pkg.pin||'',timer:pkg.timer!==false,
+    pkg:{name:pkg.name,ver:pkg.ver||0},pkgName:pkg.name,device:dev,demo:false,finishes:[]});migrate(S);unlocked=false;}
+function mergePkg(pkg){const old=S.roster,nr={};
+  Object.keys(pkg.roster||{}).forEach(k=>{nr[k]=Object.assign({},pkg.roster[k],{st:old[k]&&old[k].st||''});});
+  Object.keys(old).forEach(k=>{if(!nr[k])nr[k]=old[k];});
+  Object.assign(S,{roster:nr,event:pkg.event,dists:pkg.dists,cfg:pkg.cfg,waves:pkg.waves,pin:pkg.pin||''});S.pkg.ver=pkg.ver||0;migrate(S);}
+async function loadPkg(){
+  if(!topLevel)return;
+  const m=location.hash.match(/^#([A-Za-z0-9_-]{1,40})$/);
+  const name=m?m[1].toLowerCase():(S.pkg&&S.pkg.name);
+  if(!name)return;
+  let pkg=null;
+  try{const r=await fetch('races/'+encodeURIComponent(name)+'.json',{cache:'no-cache'});if(r.ok)pkg=await r.json();}catch(e){}
+  const same=S.pkg&&S.pkg.name===name;
+  if(!pkg||pkg.app!=='tarc-time'){if(m&&!same)pkgMsg('Could not load the race "'+name+'". Connect to the internet and open the link again. If it still fails, ask the race director to check the link.');return;}
+  if(same){if((pkg.ver||0)>(S.pkg.ver||0)){commit('',()=>mergePkg(pkg),false);toast('Runner list updated',false);}return;}
+  if(!S.demo&&live().length){pkgMsg('This phone still has times from '+S.event+'. Switch to '+pkg.event+'? The old times are kept on this phone.','Switch to '+pkg.event,()=>{archive();commit('',()=>applyPkg(pkg),false);toast('Ready to time '+pkg.event,false);});return;}
+  if(!S.demo&&Object.keys(S.roster).length)archive();
+  commit('',()=>applyPkg(pkg),false);toast('Ready to time '+pkg.event,false);
+}
+window.addEventListener('hashchange',loadPkg);
+
+/* ---------- shell ---------- */
+const views=['time','results','setup'];
+let unlocked=false;
+function locked(){return !!S.timer&&!unlocked;}
+function applyTimerUI(){document.body.classList.toggle('timer',locked());$('tfoot').hidden=!S.timer;$('dirBtn').hidden=!locked();
+  if(locked()&&$('v-time').hidden)show('time');}
+function show(v){if(locked()&&v!=='time')v='time';views.forEach(x=>{$('v-'+x).hidden=x!==v;$('tab-'+x).setAttribute('aria-selected',x===v);});render();window.scrollTo(0,0);}
+views.forEach(v=>$('tab-'+v).onclick=()=>show(v));
+function renderStatus(){
+  const s=$('status');s.classList.toggle('bad',!storageOK);
+  $('statusTxt').textContent=storageOK?'Saved on this phone · '+S.device:'NOT SAVING · copy a backup often';
+}
+function render(){
+  $('evName').textContent=S.event;renderStatus();applyTimerUI();
+  if(!$('v-time').hidden)renderTime();
+  if(!$('v-results').hidden)renderResults();
+  if(!$('v-setup').hidden){renderSetup();renderPkg();}
+}
+function tick(){
+  const now=Date.now();const d=new Date(now);let h=d.getHours();const ap=h<12?' AM':' PM';h=h%12||12;
+  $('clock').textContent=h+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+ap;
+  $('waveClocks').innerHTML=S.waves.map(w=>{const st=waveStart(w,now);const e=now-st;
+    const hrs=Math.max(0,...w.dists.map(x=>isLaps(x)?(cfgOf(x).hours||0):0));
+    let txt;
+    if(e<0)txt=e>-864e5?'starts in '+fmtHM(-e):'starts '+(w.date?w.date.slice(5).replace('-','/')+' ':'')+w.time.slice(0,5);
+    else if(hrs&&e>hrs*3600e3)txt='closed';
+    else txt=fmtE(e)+(hrs?' · '+fmtHM(hrs*3600e3-e)+' left':'');
+    return '<span>'+esc(w.name)+' <b>'+txt+'</b></span>';}).join('');
+}
+setInterval(tick,250);tick();
+setInterval(()=>{if(!$('v-results').hidden&&$('overlay').hidden&&!document.activeElement.matches('input,textarea,select'))renderResults();},30000);
+save();render();loadPkg();
+
+if(topLevel&&location.protocol==='https:'&&'serviceWorker' in navigator){
+  try{const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.appendChild(l);
+    navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}
+}
+window.__tarc={computeAll,elapsed,fmtE,matchDist,importRows,parseCSV,runregCSV,resultsCSV,seedDemo,applyPreset,get S(){return S;},set S(v){S=v;}};
+})();
+</script>
+</body></html>
