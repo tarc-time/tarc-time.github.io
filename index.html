@@ -48,6 +48,12 @@ button{font-family:var(--f-ui)}
 .btn.primary{background:var(--blaze);color:var(--blaze-ink);border-color:var(--blaze)}
 .btn.danger{color:var(--danger);border-color:var(--danger)}
 .btn:focus-visible,nav button:focus-visible,.key:focus-visible,.rec:focus-visible,.row:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.startbox{display:grid;gap:8px}
+.go{width:100%;min-height:76px;border:0;border-radius:14px;background:var(--ok);color:var(--surface);font:800 22px var(--f-ui);letter-spacing:.04em;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.go:active{transform:translateY(2px)}
+.go small{display:block;font-size:14px;font-weight:600;letter-spacing:0;opacity:.9}
+.startrow{display:grid;gap:6px;background:var(--surface);border:2px solid var(--ok);border-radius:14px;padding:10px}
+.startrow .note{font-size:14px}
 .rec{width:100%;min-height:128px;border:0;border-radius:16px;background:var(--blaze);color:var(--blaze-ink);display:grid;place-items:center;gap:4px;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.25);touch-action:manipulation;user-select:none}
 .rec:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
 .rec .t{font-size:28px;font-weight:800;letter-spacing:.06em}
@@ -166,6 +172,7 @@ body.timer nav{display:none}
         <button class="btn small" id="clearDemo">Clear demo &amp; start fresh</button>
       </span>
     </div>
+    <div class="startbox" id="startBox" hidden></div>
     <button class="rec" id="rec" aria-label="Record time">
       <span class="t">RECORD TIME</span>
       <span class="s" id="recSub">Tap as a runner crosses · bib can come after</span>
@@ -574,7 +581,26 @@ function rowHTML(f,A,opts){
   else right=fmtE(elapsed(f));
   return '<button class="'+cls+'" data-id="'+f.id+'"><span class="b num">'+(pend?'?':esc(f.bib))+'</span><span class="m"><span class="n">'+name+'</span><span class="d num">'+sub+'</span></span><span class="e num">'+right+'</span></button>';
 }
+/* start buttons: shown from 90 min before a start until it is tapped, or 20 min after the planned time */
+function startWaves(now){return S.waves.filter(w=>{if(w.started||!w.dists.length)return false;const st=waveStart(w,now);return now>=st-90*60e3&&now<=st+20*60e3;});}
+let startSig='';
+function renderStart(){
+  const now=Date.now();const ws=startWaves(now);
+  const sig=ws.map(w=>w.id+(now>=waveStart(w,now)?'p':'')).join();
+  if(sig===startSig&&!$('startBox').hidden===!!ws.length)return;startSig=sig;
+  $('startBox').hidden=!ws.length;
+  $('startBox').innerHTML=ws.map(w=>{const st=waveStart(w,now);const past=now>=st;
+    return '<div class="startrow"><button class="go" data-start="'+w.id+'">START '+esc(w.name.toUpperCase())+'<small>Tap the moment the race director says GO · planned '+esc(fmtC(st))+'</small></button>'+
+      (past?'<button class="btn small" data-ontime="'+w.id+'">It already started at '+esc(fmtC(st))+'</button>':'')+'</div>';}).join('');
+}
+$('startBox').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.start){const t=Date.now();buzz();const w=S.waves.find(x=>x.id===b.dataset.start);if(!w)return;
+    commit(w.name+' started at '+fmtC(t),()=>{const x=S.waves.find(y=>y.id===w.id);x.time=hms(t);x.date=ymd(t);x.started=true;});startSig='';renderStart();}
+  if(b.dataset.ontime){commit('Using the planned start time',()=>{S.waves.find(y=>y.id===b.dataset.ontime).started=true;});startSig='';renderStart();}
+});
 function renderTime(){
+  startSig='';renderStart();
   $('demoBanner').hidden=!S.demo;
   $('demoTxt').textContent=S.demo==='yeti'?'Frozen Yeti demo: a 30-hour race 20 hours in.':'Wapack demo: sample runners and times so you can try it.';
   $('demoSwap').textContent=S.demo==='yeti'?'Try the Wapack demo':'Try the Frozen Yeti demo';
@@ -933,7 +959,7 @@ $('wavesBox').addEventListener('change',e=>{
 });
 $('wavesBox').addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const id=b.closest('.wave').dataset.w;
-  if(b.dataset.a==='now')commit('Start set to '+fmtC(Date.now()),()=>{const w=S.waves.find(x=>x.id===id);w.time=hms(Date.now());w.date=ymd(Date.now());});
+  if(b.dataset.a==='now')commit('Start set to '+fmtC(Date.now()),()=>{const w=S.waves.find(x=>x.id===id);w.time=hms(Date.now());w.date=ymd(Date.now());w.started=true;});
   if(b.dataset.a==='rm')commit('Start removed',()=>{S.waves=S.waves.filter(x=>x.id!==id);});
 });
 $('addWave').onclick=()=>commit('Start added',()=>S.waves.push({id:uid(),name:'Start '+(S.waves.length+1),date:'',time:'07:00:00',dists:[]}));
@@ -989,7 +1015,7 @@ function siteBase(){return topLevel&&/^https?:$/.test(location.protocol)?locatio
 function pkgNameNow(){return cleanName(S.pkgName||S.preset||S.event)||'race';}
 function buildPkg(){const name=pkgNameNow();
   const roster={};Object.keys(S.roster).forEach(k=>{roster[k]=Object.assign({},S.roster[k],{st:''});});
-  return{name,json:JSON.stringify({app:'tarc-time',v:1,name,ver:Date.now(),event:S.event,preset:S.preset,dists:S.dists,cfg:S.cfg,waves:S.waves,roster,pin:S.pin||'',timer:true})};}
+  return{name,json:JSON.stringify({app:'tarc-time',v:1,name,ver:Date.now(),event:S.event,preset:S.preset,dists:S.dists,cfg:S.cfg,waves:S.waves.map(w=>{const c=Object.assign({},w);delete c.started;return c;}),roster,pin:S.pin||'',timer:true})};}
 $('pkgCopy').onclick=()=>showExport(buildPkg().json);
 $('pkgDl').onclick=()=>{const p=buildPkg();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([p.json],{type:'application/json'}));a.download=p.name+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
   toast('Saved '+p.name+'.json. Put it in the races folder.',false);};
@@ -1023,7 +1049,8 @@ function applyPkg(pkg){const dev=S.device||'A';const d=DEF();Object.keys(S).forE
 function mergePkg(pkg){const old=S.roster,nr={};
   Object.keys(pkg.roster||{}).forEach(k=>{nr[k]=Object.assign({},pkg.roster[k],{st:old[k]&&old[k].st||''});});
   Object.keys(old).forEach(k=>{if(!nr[k])nr[k]=old[k];});
-  Object.assign(S,{roster:nr,event:pkg.event,dists:pkg.dists,cfg:pkg.cfg,waves:pkg.waves,pin:pkg.pin||''});S.pkg.ver=pkg.ver||0;migrate(S);}
+  const waves=pkg.waves.map(w=>{const o=S.waves.find(x=>x.id===w.id);return o&&o.started?Object.assign({},w,{date:o.date,time:o.time,started:true}):w;});
+  Object.assign(S,{roster:nr,event:pkg.event,dists:pkg.dists,cfg:pkg.cfg,waves,pin:pkg.pin||''});S.pkg.ver=pkg.ver||0;migrate(S);}
 async function loadPkg(){
   if(!topLevel)return;
   const m=location.hash.match(/^#([A-Za-z0-9_-]{1,40})$/);
@@ -1070,6 +1097,7 @@ function tick(){
     return '<span>'+esc(w.name)+' <b>'+txt+'</b></span>';}).join('');
 }
 setInterval(tick,250);tick();
+setInterval(()=>{if(!$('v-time').hidden)renderStart();},5000);
 setInterval(()=>{if(!$('v-results').hidden&&$('overlay').hidden&&!document.activeElement.matches('input,textarea,select'))renderResults();},30000);
 save();render();loadPkg();
 
