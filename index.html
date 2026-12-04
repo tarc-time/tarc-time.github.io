@@ -294,6 +294,7 @@ body.timer nav{display:none}
       <h2 style="margin:0">Before race day</h2>
       <p>Charge every phone the night before and bring a battery pack. Set each phone's clock to automatic so the timers agree. Open the app once with signal, add it to the home screen, then turn on airplane mode and confirm it still opens. Keep a paper sheet of bib and clock time as a backup.</p>
       <div class="acts"><button class="btn" id="wakeBtn">Keep screen on</button></div>
+      <p class="note" id="verNote"></p>
     </div>
     <div class="card">
       <h2 style="margin:0">Erase</h2>
@@ -315,6 +316,7 @@ body.timer nav{display:none}
 (function(){
 'use strict';
 const KEY='wapack-timer-v1';
+const APP_VERSION='Dec 3 2026';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -991,6 +993,7 @@ function openHelp(){
   '<li>Made a mistake? Tap <b>Undo</b> on the black message, or tap the row to fix it.</li>'+
   '<li>If the message says <b>PAST CUTOFF</b>, tell that runner they are finished for the day.</li></ol>'+
   '<p class="note">Everything saves by itself. If the app closes, open TARC Time again and your times are still there.</p>'+
+  '<p class="note">App version '+APP_VERSION+'</p>'+
   '<div class="acts"><button class="btn primary" id="hx">Got it</button></div>');
   $('hx').onclick=closeEdit;
 }
@@ -1020,6 +1023,7 @@ $('pkgCopy').onclick=()=>showExport(buildPkg().json);
 $('pkgDl').onclick=()=>{const p=buildPkg();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([p.json],{type:'application/json'}));a.download=p.name+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
   toast('Saved '+p.name+'.json. Put it in the races folder.',false);};
 function renderPkg(){
+  $('verNote').textContent='App version '+APP_VERSION;
   if(document.activeElement!==$('pkgName'))$('pkgName').value=pkgNameNow();
   if(document.activeElement!==$('setPin'))$('setPin').value=S.pin||'';
   $('setTimer').checked=!!S.timer;$('pkgDl').hidden=!topLevel;
@@ -1101,7 +1105,7 @@ setInterval(()=>{if(!$('v-time').hidden)renderStart();},5000);
 setInterval(()=>{if(!$('v-results').hidden&&$('overlay').hidden&&!document.activeElement.matches('input,textarea,select'))renderResults();},30000);
 save();render();loadPkg();
 
-if(topLevel&&location.protocol==='https:'&&'serviceWorker' in navigator){
+if(topLevel&&(location.protocol==='https:'||location.hostname==='localhost')&&'serviceWorker' in navigator){
   try{const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.appendChild(l);
     navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}
 }
